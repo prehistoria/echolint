@@ -1,0 +1,21 @@
+# Weekly instead of on every push, because GitHub's Mac machines are often busy and the wait held up everything else.
+name: macOS
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install . pytest
+      - run: python -m pytest

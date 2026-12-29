@@ -23,6 +23,8 @@ Before you open a pull request, run what CI runs:
 ruff check . && ruff format --check . && mypy && pytest
 ```
 
+CI runs the tests on Linux and Windows for every push. The macOS run is weekly, and you can start one from the Actions tab.
+
 The tests also run every `console` block in the README and compare the output. If you changed the output on purpose, run
 `python tests/test_readme.py` to update the README.
 
