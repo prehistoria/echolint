@@ -12,8 +12,8 @@ GLUE = frozenset(
     a an the of and or to in on at by for from with as into onto is are was were be been being am it its that this these
     those there here he she they them him her his hers their theirs i me my mine we us our ours who whom whose which
     has have had do does did will would shall should can could may might must s t d ll re ve m
-    it's that's there's he's she's they're i'm i've we're we've i'd he'd she'd they'd we'd they've i'll we'll
-    than then so if but nor also very too
+    it's that's there's here's what's who's where's how's he's she's they're i'm i've we're we've i'd he'd she'd they'd
+    we'd they've i'll we'll than then so if but nor also very too
     """.split()
 )
 

@@ -1,9 +1,11 @@
+import random
 import time
 
 import pytest
 from helpers import records, varied
 
 from echolint import Record, Settings, scan
+from echolint.settings import CHECKS
 
 
 def kinds(report):
@@ -66,7 +68,19 @@ def test_sentences_built_the_same_way():
     pairs += [("orchards", "pie"), ("tower", "bakery"), ("lake", "bonfire")]
     for i, (one, two) in enumerate(pairs):
         texts[i * 9] = f"Visit for the {one}, but stay for the {two}."
-    assert any("for the" in f.text for f in scan(records(texts)).findings)
+    found = scan(records(texts), Settings(checks=frozenset({"shapes"}))).findings
+    assert [f.text for f in found] == ["\u2026 for the \u2026, but \u2026 for the \u2026"]
+    assert found[0].count == 8
+
+
+def test_first_clauses_built_the_same_way():
+    texts = varied(120)
+    pairs = [("tired", "cold"), ("baking", "roasting"), ("moving", "staying"), ("early", "late"), ("ten", "ninety")]
+    pairs += [("alone", "together"), ("local", "visiting"), ("happy", "bored")]
+    for i, (one, two) in enumerate(pairs):
+        texts[i * 9] = f"If you're {one} or {two}, {texts[i][:-1].lower()}."
+    found = scan(records(texts), Settings(checks=frozenset({"shapes"}))).findings
+    assert [f.text for f in found] == ["if you're \u2026 or \u2026 (start of sentence)"]
 
 
 def test_shared_boilerplate_is_set_aside_and_does_not_hide_closers():
@@ -149,3 +163,22 @@ def test_five_thousand_short_records_take_seconds():
     started = time.perf_counter()
     scan([Record(id=str(i), text=t) for i, t in enumerate(texts)])
     assert time.perf_counter() - started < 10
+
+
+def test_random_text_never_crashes():
+    pick = random.Random(3)
+    letters = "ab cd. ,!?*_`[]()<>&;#-\n\t'\"\u201c\u2019\u00e9\u4e2d0 9|~\\\u2028\x00\r"
+    settings = Settings(
+        checks=frozenset(CHECKS),
+        rules=("ai-habits",),
+        defined_terms=True,
+        min_count=2,
+        min_records=1,
+        min_score=0.1,
+        min_words=2,
+        allow=("ab * cd", "*", "ab"),
+        boilerplate=("cd", "re:ab"),
+    )
+    for turn in range(150):
+        texts = ["".join(pick.choices(letters, k=pick.randint(0, 120))) for _ in range(12)]
+        scan([Record(str(n), text, markdown=turn % 2 == 0) for n, text in enumerate(texts)], settings)

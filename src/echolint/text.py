@@ -29,10 +29,10 @@ _FENCE = re.compile(r"^\s*(```|~~~)")
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s")
 _LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d{1,3}[.)])\s+")
 _TABLE_ROW = re.compile(r"^\s*\|")
-_RULE_LINE = re.compile(r"^\s*(?:[-*_=]\s*){3,}$")
+_RULE_LINE = re.compile(r"^\s*(?:[-*_=~^#+]\s*){3,}$")
 _MD_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _MD_LINK = re.compile(r"\[([^\]]+)\](?:\([^)]*\)|\[[^\]]*\])")
-_MD_CODE = re.compile(r"`[^`]*`")
+_MD_CODE = re.compile(r"`+([^`]*)`+")
 _MD_EMPHASIS = re.compile(r"(\*\*|__|(?<!\w)[*_](?=\S)|(?<=\S)[*_](?!\w))")
 _URL = re.compile(r"\bhttps?://\S+")
 
@@ -118,7 +118,7 @@ def _strip_html(text: str, *, keep_lines: bool) -> str:
 
 def _blocks(text: str, markdown: bool) -> Iterator[tuple[int, str]]:
     """Yield (line number, text) for each paragraph or list item."""
-    lines = text.splitlines()
+    lines = text.split("\n")
     begin = 0
     if markdown and lines and lines[0].strip() in {"---", "+++"}:
         closing = next((i for i, line in enumerate(lines[1:], 1) if line.strip() == lines[0].strip()), None)
@@ -130,7 +130,11 @@ def _blocks(text: str, markdown: bool) -> Iterator[tuple[int, str]]:
         if markdown and _FENCE.match(line):
             fenced = not fenced
             line = ""
-        elif fenced or (markdown and (_HEADING.match(line) or _TABLE_ROW.match(line))) or _RULE_LINE.match(line):
+        elif _RULE_LINE.match(line):
+            if len(block) == 1:
+                block = []  # one line with a rule under it is a heading
+            line = ""
+        elif fenced or (markdown and (_HEADING.match(line) or _TABLE_ROW.match(line))):
             line = ""
         item = _LIST_ITEM.match(line)
         if (not line.strip() or item) and block:
@@ -149,11 +153,12 @@ def _blocks(text: str, markdown: bool) -> Iterator[tuple[int, str]]:
 def _strip_inline_markdown(text: str) -> str:
     text = _MD_IMAGE.sub(" ", text)
     text = _MD_LINK.sub(r"\1", text)
-    text = _MD_CODE.sub(" ", text)
+    text = _MD_CODE.sub(r"\1", text)
     return _MD_EMPHASIS.sub("", text)
 
 
 def split_passages(text: str, *, markdown: bool = False) -> list[Passage]:
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = _strip_html(_blank_out_marked(text), keep_lines=markdown)
     passages: list[Passage] = []
     for line, block in _blocks(text, markdown):

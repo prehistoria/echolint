@@ -1,6 +1,8 @@
 import json
 import os
 import sqlite3
+from contextlib import closing
+from pathlib import Path
 
 import pytest
 
@@ -10,7 +12,7 @@ from echolint.sources import SourceError, check_query, read_path, read_postgres,
 @pytest.fixture
 def shop(tmp_path):
     path = tmp_path / "shop.db"
-    with sqlite3.connect(path) as database:
+    with closing(sqlite3.connect(path)) as database, database:
         database.execute("CREATE TABLE items (sku TEXT, body TEXT, price REAL)")
         database.executemany(
             "INSERT INTO items VALUES (?, ?, ?)",
@@ -19,16 +21,56 @@ def shop(tmp_path):
     return path
 
 
-def test_a_folder(tmp_path):
+def test_a_folder(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     (tmp_path / "docs").mkdir()
     (tmp_path / "node_modules").mkdir()
     (tmp_path / "docs" / "a.md").write_text("# Title\n\nHello there.")
     (tmp_path / "b.txt").write_bytes("Caf\u00e9 notes.".encode("cp1252"))
     (tmp_path / "skip.py").write_text("x = 1")
     (tmp_path / "node_modules" / "c.md").write_text("No.")
-    found = read_path(tmp_path)
+    found = read_path(Path("."))
     assert [(r.id, r.markdown) for r in found] == [("b.txt", False), ("docs/a.md", True)]
     assert found[0].text == "Caf\u00e9 notes."
+
+
+def test_files_are_named_by_their_path_from_here(tmp_path, monkeypatch):
+    for folder in ("docs", "blog"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "index.md").write_text("Hello there.")
+    monkeypatch.chdir(tmp_path)
+    assert [r.id for f in ("docs", "./blog") for r in read_path(Path(f))] == ["docs/index.md", "blog/index.md"]
+    assert read_path(Path.cwd() / "docs" / "index.md")[0].path == "docs/index.md"
+
+
+def test_a_folder_with_nothing_to_read(tmp_path):
+    with pytest.raises(SourceError, match="no text or Markdown files"):
+        read_path(tmp_path)
+    (tmp_path / "a.pdf").write_bytes(b"%PDF")
+    with pytest.raises(SourceError, match=r"cannot read \.pdf"):
+        read_path(tmp_path / "a.pdf")
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16", "cp1252"])
+def test_common_encodings_and_line_endings(tmp_path, encoding):
+    path = tmp_path / "items.csv"
+    path.write_bytes('id,body\r\n1,"Caf\u00e9 on\r\nthe corner"\r\n'.encode(encoding))
+    assert [r.text for r in read_path(path)] == ["Caf\u00e9 on\nthe corner"]
+
+
+def test_unusual_line_separators_do_not_split_a_row(tmp_path):
+    path = tmp_path / "items.csv"
+    path.write_text("id,body\n1,one two\u2028three four\n", encoding="utf-8")
+    assert [r.text for r in read_path(path)] == ["one two\u2028three four"]
+
+
+def test_a_csv_without_prose(tmp_path):
+    path = tmp_path / "items.csv"
+    path.write_text("a,b\n1,2\n")
+    with pytest.raises(SourceError, match="no text columns"):
+        read_path(path)
+    path.write_text("a,b\n")
+    assert read_path(path) == []
 
 
 def test_csv_finds_the_text_columns_and_the_id(tmp_path):

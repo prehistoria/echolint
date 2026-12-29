@@ -35,7 +35,7 @@ title: Skip me
 # A heading
 
 First line
-goes on **here** with a [link](https://example.com/x).
+goes on **here** with a [link](https://example.com/x) and `code`.
 
 ```
 code to skip
@@ -47,7 +47,16 @@ code to skip
 | a | table |
 """
     found = [(p.line, " ".join(s.text for s in p.sentences)) for p in split_passages(text, markdown=True)]
-    assert found == [(6, "First line goes on here with a link."), (13, "one item"), (14, "two items")]
+    assert found == [(6, "First line goes on here with a link and code."), (13, "one item"), (14, "two items")]
+
+
+def test_underlined_headings_are_not_prose():
+    text = "A heading\n=========\n\nFirst.\n\nAnother\n-------\nSecond\nline.\n"
+    assert [s.text for p in split_passages(text, markdown=True) for s in p.sentences] == ["First.", "Second line."]
+
+
+def test_windows_line_endings_keep_line_numbers():
+    assert [p.line for p in split_passages("One.\r\n\r\nTwo.\r\n")] == [1, 3]
 
 
 def test_marked_blocks_are_skipped():

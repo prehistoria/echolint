@@ -12,7 +12,7 @@ boilerplate = ["Ships within two working days.", "re:^Batch no\\. \\d+"]
 [fields.care_notes]
 profile = "support"
 
-# Give a folder its own settings. Paths are relative to the folder you scan.
+# Give a folder its own settings. Paths are relative to this file.
 [paths."contracts/*"]
 profile = "legal"
 

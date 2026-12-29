@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, replace
 from types import MappingProxyType
+from typing import Any
 
 CHECKS = ("sentences", "openers", "closers", "phrases", "shapes", "clauses")
 _EVERYDAY = frozenset({"sentences", "openers", "closers", "phrases", "shapes"})
@@ -43,6 +44,18 @@ class Settings:
     boilerplate: tuple[str, ...] = ()
     rules: tuple[str, ...] = ()
     custom_rules: tuple[CustomRule, ...] = ()
+
+    def __post_init__(self) -> None:
+        for name in ("tolerance", "phrase_rate", "min_count", "min_records", "min_score"):
+            if getattr(self, name) <= 0:
+                raise ValueError(f'"{name}" must be above zero')
+        for name in ("planned_share", "clause_similarity"):
+            if not 0 < getattr(self, name) <= 1:
+                raise ValueError(f'"{name}" must be above 0 and at most 1')
+        if not 2 <= self.min_words <= self.max_words:
+            raise ValueError('"min_words" must be at least 2 and no more than "max_words"')
+        if unknown := sorted(self.checks - set(CHECKS)):
+            raise ValueError(f'unknown check "{unknown[0]}". Choose from: {", ".join(CHECKS)}')
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,14 +120,15 @@ PROFILES: Mapping[str, Profile] = MappingProxyType(
                 profile="legal",
                 checks=frozenset({"clauses"}),
                 tolerance=10.0,
-                planned_share=2.0,  # never set shared wording aside: it is what the odd one out is compared with
                 defined_terms=True,
             ),
         ),
     }
 )
 
-SETTING_NAMES = tuple(f.name for f in fields(Settings))
+
+LISTS = ("allow", "boilerplate", "rules", "custom_rules")
+"""Settings that add to what a profile or a wider scope has, where the others replace it."""
 
 
 def settings_for(profile: str) -> Settings:
@@ -124,12 +138,8 @@ def settings_for(profile: str) -> Settings:
         raise ValueError(f"unknown profile {profile!r}. Choose from: {', '.join(PROFILES)}") from None
 
 
-def with_changes(settings: Settings, changes: Mapping[str, object]) -> Settings:
-    """Apply changes. Lists of allowed phrases, boilerplate and rules are added to, not replaced."""
-    merged = dict(changes)
-    for name in ("allow", "boilerplate", "rules", "custom_rules"):
-        if name in merged:
-            extra = merged[name]
-            assert isinstance(extra, tuple)
-            merged[name] = tuple(dict.fromkeys((*getattr(settings, name), *extra)))
-    return replace(settings, **merged)  # type: ignore[arg-type]
+def with_changes(settings: Settings, changes: Mapping[str, Any]) -> Settings:
+    added = {
+        name: tuple(dict.fromkeys((*getattr(settings, name), *changes[name]))) for name in LISTS if name in changes
+    }
+    return replace(settings, **{**changes, **added})

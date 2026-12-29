@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import difflib
+import os
 import re
 import tomllib
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
 from .records import Record
 from .rules import RULE_PACKS
-from .settings import CHECKS, PROFILES, CustomRule, Settings, settings_for, with_changes
+from .settings import CHECKS, LISTS, PROFILES, CustomRule, Settings, settings_for, with_changes
 
 _TYPES: Mapping[str, type | tuple[type, ...]] = {
     "profile": str,
@@ -45,33 +46,47 @@ class Config:
     base: Mapping[str, Any] = field(default_factory=dict)
     fields: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     paths: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    root: Path | None = None
+    """The folder that the patterns in ``paths`` are relative to."""
 
-    def scope_for(self, record: Record) -> tuple[str, Settings]:
-        """The name of the group this record is counted with, and that group's settings."""
-        if record.field and record.field in self.fields:
-            return record.field, self._resolve(self.fields[record.field])
-        if record.path:
-            for pattern, changes in self.paths.items():
-                if fnmatch(record.path, pattern):
-                    return pattern, self._resolve(changes)
-        return record.field, self._resolve({})
+    def scope_of(self, record: Record) -> str:
+        """The name of the group this record is counted with: a folder rule's pattern, or else its column."""
+        if record.path and record.field not in self.fields:
+            path = _relative_to(record.path, self.root)
+            for pattern in self.paths:
+                if fnmatch(path, pattern):
+                    return pattern
+        return record.field
 
-    def _resolve(self, scope: Mapping[str, Any]) -> Settings:
+    def settings_of(self, scope: str) -> Settings:
+        changes = dict(self.fields.get(scope) or self.paths.get(scope) or {})
         base = dict(self.base)
         base_profile = base.pop("profile", "general")
-        profile = scope.get("profile", base_profile)
+        profile = changes.pop("profile", base_profile)
         if profile != base_profile:
             # A different profile brings its own limits, so only the shared lists carry over from the top level.
-            base = {k: v for k, v in base.items() if k in {"allow", "boilerplate", "rules", "custom_rules"}}
-        settings = with_changes(settings_for(profile), base)
-        return with_changes(settings, {k: v for k, v in scope.items() if k != "profile"})
+            base = {name: value for name, value in base.items() if name in LISTS}
+        try:
+            return with_changes(with_changes(settings_for(profile), base), changes)
+        except ValueError as error:
+            where = f' for "{scope}"' if scope else ""
+            raise ConfigError(f"{error} in the settings{where}") from None
 
     def override(self, changes: Mapping[str, Any]) -> Config:
         """Command line options win over the top level of the file. Field and folder settings stay as written."""
         base = dict(self.base)
         for key, value in changes.items():
-            base[key] = (*base.get(key, ()), *value) if key in {"allow", "rules"} else value
-        return Config(base, self.fields, self.paths)
+            base[key] = (*base.get(key, ()), *value) if key in LISTS else value
+        return replace(self, base=base)
+
+
+def _relative_to(path: str, root: Path | None) -> str:
+    if root is None:
+        return path
+    try:
+        return Path(os.path.relpath(path, root)).as_posix()
+    except ValueError:  # another drive on Windows
+        return path
 
 
 def find_config(start: Path) -> Path | None:
@@ -98,10 +113,10 @@ def load_config(path: Path) -> Config:
         raise ConfigError(f"{path} is not valid TOML: {error}") from None
     if path.name == "pyproject.toml":
         data = data.get("tool", {}).get("echolint", {})
-    return parse_config(data)
+    return parse_config(data, root=path.parent)
 
 
-def parse_config(data: Mapping[str, Any]) -> Config:
+def parse_config(data: Mapping[str, Any], root: Path | None = None) -> Config:
     data = dict(data)
     scopes: dict[str, dict[str, Mapping[str, Any]]] = {}
     for name in ("fields", "paths"):
@@ -109,7 +124,10 @@ def parse_config(data: Mapping[str, Any]) -> Config:
         if not isinstance(table, dict) or not all(isinstance(v, dict) for v in table.values()):
             raise ConfigError(f'[{name}] must hold tables, for example [{name}."name"]')
         scopes[name] = {key: _check(value, f'{name}."{key}"') for key, value in table.items()}
-    return Config(_check(data, "the top level"), scopes["fields"], scopes["paths"])
+    config = Config(_check(data, "the top level"), scopes["fields"], scopes["paths"], root)
+    for scope in ("", *config.fields, *config.paths):
+        config.settings_of(scope)  # so that a bad value is reported even when nothing uses it
+    return config
 
 
 def _check(table: Mapping[str, Any], where: str) -> Mapping[str, Any]:
@@ -122,8 +140,6 @@ def _check(table: Mapping[str, Any], where: str) -> Mapping[str, Any]:
         expected = _TYPES[key]
         if not isinstance(value, expected) or (isinstance(value, bool) and expected is not bool):
             raise ConfigError(f'"{key}" in {where} has the wrong type')
-        if isinstance(value, int | float) and not isinstance(value, bool) and value <= 0:
-            raise ConfigError(f'"{key}" in {where} must be above zero')
         out[key] = value
     if "profile" in out and out["profile"] not in PROFILES:
         raise ConfigError(f'unknown profile "{out["profile"]}" in {where}. Choose from: {", ".join(PROFILES)}')

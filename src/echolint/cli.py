@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import io
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -93,15 +95,26 @@ def _config(args: argparse.Namespace) -> Config:
     return config.override(changes)
 
 
+def _write(text: str) -> None:
+    try:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+    except BrokenPipeError:  # the reader, such as "head", has seen enough
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+
+
 def _profiles() -> str:
     width = max(map(len, PROFILES))
     return "".join(f"{name:<{width}}  {profile.description}\n" for name, profile in PROFILES.items())
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")  # some systems default to one that cannot print the text scanned
     args = _parser().parse_args(argv)
     if args.command == "profiles":
-        sys.stdout.write(_profiles())
+        _write(_profiles())
         return 0
     try:
         config = _config(args)
@@ -109,7 +122,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         report = scan(_read(args), config)
         if args.write_baseline:
             write_baseline(report, args.write_baseline)
-            print(f"Saved {len(report.findings)} findings to {args.write_baseline}")
+            _write(f"Saved {len(report.findings)} findings to {args.write_baseline}\n")
             return 0
     except (BaselineError, ConfigError, SourceError) as error:
         print(f"echolint: {error}", file=sys.stderr)
@@ -119,10 +132,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     new = None if known is None else {f.fingerprint for f in new_findings(report, known)}
     if args.format == "json":
-        sys.stdout.write(as_json(report, new=new))
+        _write(as_json(report, new=new))
     elif args.format == "guidance":
-        sys.stdout.write(as_guidance(report, top=args.top))
+        _write(as_guidance(report, top=args.top))
     else:
-        sys.stdout.write(as_text(report, top=args.top, new=new) if report.sections else "Nothing to scan.\n")
+        _write(as_text(report, top=args.top, new=new) if report.sections else "Nothing to scan.\n")
     failing = len(report.findings) if new is None else len(new)
     return 1 if args.ci and failing else 0

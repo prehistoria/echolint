@@ -1,10 +1,11 @@
 """Text that should come back clean, or nearly so."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from helpers import contracts, records, varied
 
-from echolint import Record, scan, settings_for
+from echolint import Record, Settings, scan, settings_for
 
 DATA = Path(__file__).parent / "data"
 
@@ -38,6 +39,28 @@ def test_a_different_party_name_is_not_a_difference():
         for name in ("Harlow Ferries", "Harlow Ferries", "Brightwater Mills")
     ]
     assert scan(records(texts), settings_for("legal")).findings == []
+
+
+def test_missing_and_added_words_are_named():
+    base = "The Supplier shall send the other party a written copy of every safety report within ten days of the visit."
+    texts = [base, base, base.replace("written ", ""), base.replace("ten days", "ten working days")]
+    texts.append(
+        base.replace("Supplier", "Seller").replace("written", "signed").replace("ten", "two").replace("visit", "call")
+    )
+    found = {
+        f.examples[1].record_id: f
+        for f in scan(records(texts), Settings(checks=frozenset({"clauses"}), clause_similarity=0.75)).findings
+    }
+    assert '"written" is missing' in found["r3"].why
+    assert '"working" was added' in found["r4"].why
+    assert "and 1 more" in found["r5"].why
+
+
+def test_clauses_can_be_checked_along_with_everything_else():
+    settings = replace(settings_for("legal"), checks=frozenset({"clauses", "phrases", "sentences"}), planned_share=0.5)
+    section = scan(contracts(), settings).sections[0]
+    assert "clause" in {f.kind for f in section.findings}
+    assert any("looks like boilerplate" in s.reason for s in section.set_aside)
 
 
 def test_a_swapped_defined_term_is_a_difference():

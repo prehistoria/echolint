@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from enum import StrEnum
 
-KIND_LABELS = {
-    "sentence": "SENTENCE",
-    "opener": "OPENER",
-    "closer": "CLOSER",
-    "phrase": "PHRASE",
-    "variation": "VARIATIONS",
-    "shape": "SHAPE",
-    "rule": "RULE",
-    "clause": "NEAR MATCH",
-}
+
+class Kind(StrEnum):
+    SENTENCE = "sentence"
+    OPENER = "opener"
+    CLOSER = "closer"
+    PHRASE = "phrase"
+    VARIATION = "variation"
+    SHAPE = "shape"
+    CLAUSE = "clause"
+    RULE = "rule"
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,7 +30,7 @@ class Example:
 
 @dataclass(frozen=True, slots=True)
 class Finding:
-    kind: str
+    kind: Kind
     text: str
     """The repeated wording in lower case, or the name of the rule."""
     count: int
@@ -45,6 +46,8 @@ class Finding:
     examples: tuple[Example, ...] = ()
     fillers: tuple[tuple[str, int], ...] = ()
     """For variations: the words found in the open slot, most common first."""
+    advice: str = ""
+    """For rules: what is wrong and what to do about it."""
 
     @property
     def share(self) -> float:
@@ -72,7 +75,6 @@ class Section:
     name: str
     profile: str
     records: int
-    passages: int
     words: int
     findings: tuple[Finding, ...] = ()
     set_aside: tuple[SetAside, ...] = ()
@@ -80,7 +82,7 @@ class Section:
 
 @dataclass(frozen=True, slots=True)
 class Report:
-    sections: tuple[Section, ...] = field(default_factory=tuple)
+    sections: tuple[Section, ...] = ()
 
     @property
     def findings(self) -> list[Finding]:

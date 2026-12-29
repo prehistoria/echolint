@@ -1,5 +1,8 @@
 import csv
 import json
+import os
+import subprocess
+import sys
 
 import pytest
 from helpers import varied
@@ -14,7 +17,7 @@ def folder(tmp_path, monkeypatch):
 
 
 def write(path, texts):
-    with open(path, "w", newline="") as file:
+    with open(path, "w", newline="", encoding="utf-8") as file:
         rows = csv.writer(file)
         rows.writerow(["id", "body"])
         rows.writerows((n, t) for n, t in enumerate(texts, 1))
@@ -72,6 +75,21 @@ def test_guidance(folder, capsys):
     assert '- "beside a warm copper lamp tonight" (in 4.0% of records)' in out
 
 
+def test_guidance_covers_every_kind(folder, capsys):
+    texts = [f"Whether you're {t.split()[1]} or {t.split()[2]}, {t.lower()}" for t in varied(12)] + varied(150)
+    for i, word in enumerate(("quiet", "sunny", "winter", "rainy", "late", "foggy")):
+        texts[i * 9 + 20] = f"{texts[i * 9 + 20][:-1]} for one {word} afternoon with cake."
+    write("a.csv", texts)
+    main(["scan", "a.csv", "--format", "guidance", "--rules", "ai-habits"])
+    out = capsys.readouterr().out
+    assert "Ways of starting" in out
+    assert "one * afternoon with cake" in out
+    assert "whether-you're opener: It lists two imaginary readers" in out
+    write("a.csv", varied(5))
+    main(["scan", "a.csv", "--format", "guidance"])
+    assert "nothing to add" in capsys.readouterr().out
+
+
 def test_the_profile_option_beats_the_file(folder, capsys):
     (folder / "echolint.toml").write_text('profile = "support"\n')
     write("a.csv", varied(20))
@@ -93,12 +111,69 @@ def test_the_profile_option_beats_the_file(folder, capsys):
         (["scan", "a.csv", "--baseline", "none.json"], "no baseline at"),
         (["scan", "a.csv", "--baseline", "a.csv"], "not an echolint baseline"),
         (["scan", "a.csv", "--config", "none.toml"], "cannot read none.toml"),
+        (["scan", "a.csv", "--sqlite", "x.db", "--query", "SELECT 1"], "not both at once"),
+        (["scan", "--sqlite", "x.db", "--postgres-env", "X", "--query", "SELECT 1"], "choose one of"),
+        (["scan", "a.csv", "--write-baseline", "no/such/folder.json"], "No such file"),
     ],
 )
 def test_mistakes_exit_with_2_and_no_traceback(folder, capsys, arguments, message):
     write("a.csv", varied(5))
     assert main(arguments) == 2
     assert message in capsys.readouterr().err
+
+
+def run_in_shell(folder, *arguments, **environment):
+    command = [sys.executable, "-m", "echolint", *arguments]
+    return subprocess.run(command, cwd=folder, capture_output=True, env={**os.environ, **environment}, check=False)
+
+
+def test_output_is_utf_8_whatever_the_system_uses(folder):
+    write(folder / "a.csv", with_habit(8, ending="beside a caf\u00e9 au lait bowl"))
+    done = run_in_shell(folder, "scan", "a.csv", PYTHONIOENCODING="ascii", PYTHONUTF8="0")
+    assert done.returncode == 0, done.stderr
+    assert "caf\u00e9 au lait" in done.stdout.decode("utf-8")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX pipe")
+def test_a_reader_that_stops_early_is_not_an_error(folder):
+    write(folder / "a.csv", with_habit(8))
+    command = [sys.executable, "-m", "echolint", "scan", "a.csv"]
+    with subprocess.Popen(command, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        process.stdout.close()
+        assert process.stderr.read() == b""
+
+
+def test_two_files_with_the_same_name_can_be_told_apart(folder, capsys):
+    for name in ("docs", "blog"):
+        (folder / name).mkdir()
+        (folder / name / "index.md").write_text("\n\n".join(with_habit(30)))
+    main(["scan", "docs", "blog"])
+    out = capsys.readouterr().out
+    assert "docs/index.md:1:" in out
+    assert "blog/index.md:1:" in out
+
+
+def test_a_folder_rule_is_relative_to_the_settings_file(folder, capsys):
+    (folder / "echolint.toml").write_text('[paths."terms/*"]\nprofile = "legal"\n')
+    (folder / "terms").mkdir()
+    (folder / "terms" / "a.md").write_text("Some words here.")
+    os.chdir(folder / "terms")
+    main(["scan", "."])
+    assert "terms/*: 1 record, 3 words, profile legal" in capsys.readouterr().out
+
+
+def test_rules_and_allow_options_and_top(folder, capsys):
+    write("a.csv", [f"Whether you're in or out: {t}" for t in with_habit(12)])
+    main(["scan", "a.csv", "--rules", "ai-habits", "--top", "1", "--allow", "beside a warm copper lamp tonight"])
+    out = capsys.readouterr().out
+    assert "more. Use --top 0 to see them all." in out
+    assert '"beside a warm copper lamp tonight" in 12 records: on the allow list' in out
+
+
+def test_nothing_to_scan(folder, capsys):
+    (folder / "a.csv").write_text("id,body\n")
+    assert main(["scan", "a.csv", "--ci"]) == 0
+    assert "Nothing to scan" in capsys.readouterr().out
 
 
 def test_profiles(capsys):

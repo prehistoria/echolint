@@ -30,11 +30,16 @@ dynamic = ["version"]
 [project.optional-dependencies]
 postgres = ["psycopg[binary]>=3.2"]
 
+[project.urls]
+Homepage = "https://github.com/prehistoria/echolint"
+Issues = "https://github.com/prehistoria/echolint/issues"
+Changelog = "https://github.com/prehistoria/echolint/blob/main/CHANGELOG.md"
+
 [project.scripts]
 echolint = "echolint.cli:main"
 
 [dependency-groups]
-dev = ["mypy>=1.13", "pytest>=8", "ruff>=0.8"]
+dev = ["build>=1.2", "mypy>=1.13", "pytest>=8", "ruff>=0.8"]
 
 [tool.hatch.version]
 path = "src/echolint/__init__.py"

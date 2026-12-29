@@ -1,5 +1,7 @@
 # echolint
 
+[![CI](https://github.com/prehistoria/echolint/actions/workflows/ci.yml/badge.svg)](https://github.com/prehistoria/echolint/actions/workflows/ci.yml)
+
 Find wording that repeats across a whole set of texts when nobody meant it to.
 
 Say you have 3,000 product descriptions. Two hundred of them mention "a slow Sunday morning". Each one reads fine on its
@@ -12,22 +14,27 @@ It works just as well on text written by people.
 **It can't tell whether text was written by AI, and it doesn't try to.** A finding means "this repeats a lot", nothing
 more. Please don't use it to accuse anyone.
 
-- Runs on your machine. No AI, no network, and nothing else to install.
+- Runs on your machine. It uses no AI, sends nothing anywhere, and has nothing else to install.
 - Never writes to your files or your database.
 - Knows that some repetition is wanted, and tells you what it set aside and why.
 
 ## Install
 
-You need Python 3.11 or newer. echolint isn't on PyPI yet, so install it from a copy of this repository:
+You need Python 3.11 or newer. echolint isn't on PyPI yet, so install it from GitHub:
 
 ```
-pip install .
-pip install ".[postgres]"   # if you want to read from Postgres
+pip install "git+https://github.com/prehistoria/echolint"
+```
+
+To read from Postgres, add the extra:
+
+```
+pip install "echolint[postgres] @ git+https://github.com/prehistoria/echolint"
 ```
 
 ## Try it
 
-The [examples](examples) folder has 48 made-up product descriptions.
+The [examples](examples) folder has 48 made-up product descriptions. From a copy of this repository:
 
 ```console
 $ echolint scan examples/shop.csv --field description --profile product-copy
@@ -42,7 +49,8 @@ description: 48 records, 1,007 words, profile product-copy
 
   2. VARIATIONS  "slow * morning"
      7 records (15%), score 7
-     Why: One phrase with a word swapped. In this much text it could be expected less than once.
+     Why: One phrase with a word swapped. In this much text, a phrase like this could be expected
+     less than once.
      Words used: sunday (1), winter (1), weekend (1), spring (1), saturday (1), holiday (1)
      HG-001: Made for a [slow Sunday morning] at home.
      HG-005: A good pick for a [slow winter morning] with the radio on.
@@ -114,8 +122,10 @@ all text: 4 records, 336 words, profile legal
      1 record (25%), score 12
      Why: 89% the same as wording used 3 times elsewhere: "thirty (30)" became "sixty (60)". Check
      that the difference is meant.
-     calder.md:9: ...agreement by giving the other party at least [thirty (30)] days written notice.
-     whitby.md:9: ...agreement by giving the other party at least [sixty (60)] days written notice.
+     examples/contracts/calder.md:9: ...agreement by giving the other party at least [thirty (30)]
+       days written notice.
+     examples/contracts/whitby.md:9: ...agreement by giving the other party at least [sixty (60)]
+       days written notice.
 
 1 finding.
 Set aside as wanted:
@@ -144,7 +154,7 @@ boilerplate = ["Ships within two working days.", "re:^Batch no\\. \\d+"]
 [fields.care_notes]
 profile = "support"
 
-# Give a folder its own settings. Paths are relative to the folder you scan.
+# Give a folder its own settings. Paths are relative to this file.
 [paths."contracts/*"]
 profile = "legal"
 
@@ -266,8 +276,8 @@ To set those numbers I scanned text written by people and adjusted until what wa
 
 | Text | Size | Findings |
 | --- | --- | --- |
-| Perl documentation | 68 documents, 322,534 words | 8 |
-| macOS manual pages | 104 documents, 141,900 words | 15 |
+| Perl documentation | 68 documents, 322,457 words | 8 |
+| macOS manual pages | 104 documents, 143,503 words | 13 |
 | Homebrew package descriptions | 13,548 short records, 86,324 words | 16 |
 
 The findings there were things like "The following options are available" and "command line tool". Those texts aren't in
@@ -299,15 +309,10 @@ On an M1 Pro laptop, 3,000 records (99,000 words) take about 0.6 seconds and 10,
 
 Use those for those jobs. echolint is for the case where every text passes on its own and the set doesn't.
 
-## Working on it
+## Contributing
 
-```
-pip install -e ".[postgres]" pytest mypy ruff
-pytest
-```
-
-The tests run every `console` block in this file and compare the output. After a change on purpose, run
-`python tests/test_readme.py` to write the new output into the README. What's next is in [ROADMAP.md](ROADMAP.md).
+Bug reports and wrong findings are both welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the setup and how the code is
+laid out, and [ROADMAP.md](ROADMAP.md) says what's next.
 
 ## License
 

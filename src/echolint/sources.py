@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import codecs
 import csv
+import io
 import json
 import os
 import re
@@ -34,7 +36,7 @@ def read_path(path: Path, fields: Sequence[str] = (), id_field: str | None = Non
     if suffix in {".jsonl", ".ndjson"}:
         return _from_rows(_jsonl_rows(path), fields, id_field, "line")
     if suffix in TEXT_SUFFIXES:
-        return [_read_file(path, path.name)]
+        return [_read_file(path)]
     raise SourceError(
         f"{path}: cannot read {suffix or 'files with no extension'}. Use text, Markdown, CSV, TSV or JSONL"
     )
@@ -48,13 +50,18 @@ def _read_folder(folder: Path) -> Iterator[Record]:
             path = Path(root, name)
             if path.suffix.lower() in TEXT_SUFFIXES and not name.startswith("."):
                 found = True
-                yield _read_file(path, path.relative_to(folder).as_posix())
+                yield _read_file(path)
     if not found:
         raise SourceError(f"{folder}: no text or Markdown files found. For CSV or JSONL, name the file itself")
 
 
-def _read_file(path: Path, shown: str) -> Record:
-    return Record(id=shown, text=_read_text(path), path=shown, markdown=path.suffix.lower() in _MARKDOWN)
+def _read_file(path: Path) -> Record:
+    """Name the file by its path from here, which many terminals and editors turn into a link."""
+    shown = Path(os.path.normpath(path))
+    if shown.is_absolute() and shown.is_relative_to(Path.cwd()):
+        shown = shown.relative_to(Path.cwd())
+    name = shown.as_posix()
+    return Record(id=name, text=_read_text(path), path=name, markdown=path.suffix.lower() in _MARKDOWN)
 
 
 def _read_text(path: Path) -> str:
@@ -62,15 +69,19 @@ def _read_text(path: Path) -> str:
         data = path.read_bytes()
     except OSError as error:
         raise SourceError(f"{path}: {error.strerror}") from None
-    try:
-        return data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return data.decode("cp1252", errors="replace")  # what older Windows and Excel exports use
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        text = data.decode("utf-16", errors="replace")
+    else:
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = data.decode("cp1252", errors="replace")  # what older Windows and Excel exports use
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _csv_rows(path: Path, delimiter: str) -> Iterator[tuple[int, dict[str, Any]]]:
     csv.field_size_limit(16 * 1024 * 1024)
-    lines = _read_text(path).splitlines(keepends=True)
+    lines = io.StringIO(_read_text(path), newline="")
     try:
         for number, row in enumerate(csv.DictReader(lines, delimiter=delimiter), 1):
             yield number, {k: v for k, v in row.items() if k is not None}

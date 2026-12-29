@@ -7,12 +7,12 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from .findings import Finding, Report
+from .findings import Finding, Kind, Report
 
 _VERSION = 1
 _GROWTH = 1.25  # a known finding is reported again once its share is a quarter larger
 _GROWTH_COUNT = 3  # and at least this many more passages hold it
-_EXACT = {"phrase", "variation", "opener", "closer", "sentence"}
+_WORDING = {Kind.PHRASE, Kind.VARIATION, Kind.OPENER, Kind.CLOSER, Kind.SENTENCE}
 
 
 class BaselineError(ValueError):
@@ -67,11 +67,11 @@ def _is_new(finding: Finding, entry: Mapping[str, Any] | None) -> bool:
 
 def _related(finding: Finding, known: list[Mapping[str, Any]]) -> Mapping[str, Any] | None:
     """The same habit can be reported a word longer or shorter after an edit. Match on the words they share."""
-    if finding.kind not in _EXACT:
+    if finding.kind not in _WORDING:
         return None
     text = f" {finding.text} "
     for entry in known:
-        if entry["section"] == finding.section and entry["kind"] in _EXACT:
+        if entry["section"] == finding.section and entry["kind"] in _WORDING:
             other = f" {entry['text']} "
             shorter, longer = sorted((text, other), key=len)
             if shorter in longer and len(shorter.split()) >= 2 and len(longer.split()) - len(shorter.split()) <= 3:

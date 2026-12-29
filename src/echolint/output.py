@@ -7,19 +7,15 @@ import textwrap
 from collections.abc import Collection
 from dataclasses import asdict
 
-from .findings import KIND_LABELS, Example, Finding, Report, Section, SetAside
+from .findings import Example, Finding, Kind, Report, Section, SetAside
+from .matcher import percent
 
 _WIDTH = 100
+_LABELS = {Kind.VARIATION: "VARIATIONS", Kind.CLAUSE: "NEAR MATCH"}
 
 
 def _plural(count: int, word: str) -> str:
     return f"{count:,} {word}{'' if count == 1 else 's'}"
-
-
-def _percent(share: float) -> str:
-    if share >= 0.1:
-        return f"{share:.0%}"
-    return f"{share:.1%}" if share >= 0.001 else "under 0.1%"
 
 
 def _title(section: Section) -> str:
@@ -52,15 +48,15 @@ def _summary(section: Section, findings: list[Finding], compared: bool) -> str:
 
 
 def _finding_lines(number: int, finding: Finding) -> list[str]:
-    label = KIND_LABELS[finding.kind]
-    text = finding.text if finding.kind in {"rule", "shape"} else f'"{finding.text}"'
+    label = _LABELS.get(finding.kind, finding.kind.upper())
+    text = finding.text if finding.kind in {Kind.RULE, Kind.SHAPE} else f'"{finding.text}"'
     text = textwrap.shorten(text, 90, placeholder=' ..."')
-    spread = f"{_plural(finding.records, 'record')} ({_percent(finding.share)})"
+    spread = f"{_plural(finding.records, 'record')} ({percent(finding.share)})"
     if finding.count > finding.records:
         spread = f"{finding.count:,} times in {spread}"
     out = [f"{number:>3}. {label}  {text}", f"     {spread}, score {finding.score:.0f}"]
     out += _wrap(f"Why: {finding.why}")
-    if finding.kind == "variation":
+    if finding.kind == Kind.VARIATION:
         out += _wrap("Words used: " + ", ".join(f"{word} ({count})" for word, count in finding.fillers))
     for example in finding.examples:
         out += _wrap(f"{example.record_id}: {quote(example)}", hanging=2)
@@ -112,7 +108,7 @@ def as_json(report: Report, *, new: Collection[str] | None = None) -> str:
 
 def as_guidance(report: Report, *, top: int = 20) -> str:
     """Plain instructions built from the findings, to paste into a prompt or a style guide."""
-    findings = [f for f in report.findings if f.kind != "clause"]
+    findings = [f for f in report.findings if f.kind != Kind.CLAUSE]
     findings.sort(key=lambda f: -f.score)
     if top > 0:
         findings = findings[:top]
@@ -121,13 +117,17 @@ def as_guidance(report: Report, *, top: int = 20) -> str:
     groups = (
         (
             "Wording that is already used too often. Do not use it, and do not swap one word to get around it:",
-            ("sentence", "phrase", "variation"),
+            (Kind.SENTENCE, Kind.PHRASE, Kind.VARIATION),
             _wording,
         ),
-        ("Ways of starting that are used too often. Start with something specific to the subject:", ("opener",), _edge),
-        ("Ways of ending that are used too often. Stop after the last fact:", ("closer",), _edge),
-        ("Sentence patterns that are used too often. Build the sentence another way:", ("shape",), _edge),
-        ("Habits to avoid:", ("rule",), _rule),
+        (
+            "Ways of starting that are used too often. Start with something specific to the subject:",
+            (Kind.OPENER,),
+            _edge,
+        ),
+        ("Ways of ending that are used too often. Stop after the last fact:", (Kind.CLOSER,), _edge),
+        ("Sentence patterns that are used too often. Build the sentence another way:", (Kind.SHAPE,), _edge),
+        ("Habits to avoid:", (Kind.RULE,), _rule),
     )
     blocks = []
     for heading, kinds, write in groups:
@@ -138,18 +138,17 @@ def as_guidance(report: Report, *, top: int = 20) -> str:
 
 
 def _wording(finding: Finding) -> str:
-    if finding.kind != "variation":
+    if finding.kind != Kind.VARIATION:
         return f'"{finding.text}"'
     seen = ", ".join(f'"{word}"' for word, _ in finding.fillers[:4])
     return f'"{finding.text}", where * has been {seen} and others'
 
 
 def _edge(finding: Finding) -> str:
-    text = finding.text if finding.kind == "shape" else f'"{finding.text}"'
-    return f"{text} (in {_percent(finding.share)} of records)"
+    text = finding.text if finding.kind == Kind.SHAPE else f'"{finding.text}"'
+    return f"{text} (in {percent(finding.share)} of records)"
 
 
 def _rule(finding: Finding) -> str:
-    advice = finding.why.split(" Found in ")[0]
     example = f' Example: "{finding.examples[0].match.strip()}"' if finding.examples else ""
-    return f"{finding.text}: {advice}{example}"
+    return f"{finding.text}: {finding.advice}{example}"
