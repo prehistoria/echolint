@@ -20,12 +20,13 @@ GLUE = frozenset(
 # Weight 0.5: common words that still shape a habit ("whether you're", "no need to", "one last").
 _LIGHT_GLUE = frozenset(
     """
-    you your yours you're you'll you've you'd what when where why how while whether because though although unless until
-    not no never nothing none without only just even still yet again already always ever once more most much many
-    less least few some any every each all both either neither other another such same own one two three first
-    last next about after before over under between through during against around across along up down out off back away
-    get gets got go goes going make makes made take takes took come comes came see like want need let let's keep use
-    used don't doesn't didn't won't can't isn't aren't wasn't weren't wouldn't shouldn't couldn't cannot now
+    you your yours you're you'll you've you'd what when where why how while whether because though although unless
+    until not no never nothing none without only just even still yet again already always ever once more most much
+    many less least few some any every each all both either neither other another such same own one two three first
+    last next about after before over under between through during against around across along within up down out
+    off back away get gets got go goes going make makes made take takes took come comes came see like want need let
+    let's keep use used don't doesn't didn't won't can't isn't aren't wasn't weren't wouldn't shouldn't couldn't
+    cannot now
     """.split()
 )
 _LIGHT_CONTENT = frozenset(
@@ -40,6 +41,40 @@ CALENDAR = frozenset(
     sundays january february march april may june july august september october november december christmas easter
     """.split()
 )
+
+# Words that praise, that could be about anything, that set a scene, or that are mostly figures of speech. A phrase with
+# one of these in it is not treated as the name of a thing: "slow sunday morning", "peace of mind".
+_PRAISE = """
+    amazing appropriate attractive authentic beautiful best better big bold brilliant charming clean clear
+    comfortable complete convenient cozy delicious delightful different easy effective elegant endless essential
+    excellent exceptional exciting extraordinary fantastic fascinating favorite favourite fine fresh fun genuine
+    gorgeous great happy helpful huge iconic ideal important impressive incredible inviting key lively lovely
+    luxurious magical main major memorable modern nice notable outstanding peaceful perfect pleasant popular
+    possible potential powerful real relaxing reliable rich right robust seamless serene significant simple
+    smart smooth sophisticated special spectacular strong stunning stylish successful superb sure timeless
+    ultimate unforgettable unique useful valuable various vibrant warm welcoming wide wonderful world worth
+    """
+_ABSTRACT = """
+    amount array aspect aspects attention balance benefit benefits bit blend care case cases cause causes chance
+    choice choices contribution contributions course definition detail details ease everyone everything
+    everywhere example examples experience experiences fact factor factors feature features feel feeling form
+    forms idea ideas impact issue issues item items kind kinds level levels lot lots matter moment moments nature need
+    needs number numbers option options pair piece pieces place places plenty point points process purpose
+    purposes quality range reason reasons result results role sense series situation situations solution sort
+    sorts source sources specific steps style success testament thanks type types value variety ways years
+    """
+_SCENE = """
+    afternoon afternoons ancient bright calm corner corners crisp dark deep evening evenings faint familiar
+    forgotten gentle golden hidden hour hours humble lazy light long lush moody morning mornings night nights
+    old quaint quiet rare rustic sleepy slow soft stillness sunny sunset tiny tucked unhurried vast weekend
+    weekends wild
+    """
+_FIGURE = """
+    adventure army breath charm dream dreams escape essence feast flavor gem gems haven heart home journey knife
+    love magic memories mind oasis paradise passion peace secret secrets slice soul spirit stories story
+    tapestry taste touch treasure treasures vibe vibes wonder
+    """
+VAGUE = CALENDAR.union(*(words.split() for words in (_PRAISE, _ABSTRACT, _SCENE, _FIGURE)))
 
 
 def weight(word: str) -> float:

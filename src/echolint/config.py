@@ -29,6 +29,7 @@ _TYPES: Mapping[str, type | tuple[type, ...]] = {
     "planned_share": (int, float),
     "ignore_names": bool,
     "defined_terms": bool,
+    "subject_terms": bool,
     "clause_similarity": (int, float),
     "allow": list,
     "boilerplate": list,

@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from echolint import Finding, Record, scan
+from echolint import Finding, Record, Report, scan
 
 QUESTIONS = 5_000
 RATES = (0.005, 0.01, 0.02, 0.05)
@@ -118,8 +118,8 @@ def is_found(habit: str, findings: Sequence[Finding]) -> bool:
     return False
 
 
-def findings_in(texts: Sequence[str]) -> Sequence[Finding]:
-    return scan(Record(str(number), text) for number, text in enumerate(texts)).findings
+def scan_texts(texts: Sequence[str]) -> Report:
+    return scan(Record(str(number), text) for number, text in enumerate(texts))
 
 
 def measure(path: Path) -> str:
@@ -131,11 +131,13 @@ def measure(path: Path) -> str:
     words = min(count_words(people), count_words(chatgpt))
     lines = [f"{path.stem}: {words:,} words a side"]
     for name, texts in (("people", cut(people, words)), ("ChatGPT", cut(chatgpt, words))):
-        lines.append(f"  {name:<9} {len(texts):>5} answers  {len(findings_in(texts)):>4} findings")
-    lines.append(f"  {'shuffled':<9} {len(people):>5} answers  {len(findings_in(shuffle(people, rng))):>4} findings")
+        lines.append(f"  {name:<9} {len(texts):>5} answers  {len(scan_texts(texts).habits):>4} findings")
+    lines.append(
+        f"  {'shuffled':<9} {len(people):>5} answers  {len(scan_texts(shuffle(people, rng)).findings):>4} findings"
+    )
     lines.append("  hidden habits found, by the share of answers that hold each one:")
     lines.append(f"    {'':<16}" + "".join(f"{rate:>8.1%}" for rate in RATES))
-    results = [findings_in(hide(people, rate, rng)) for rate in RATES]
+    results = [scan_texts(hide(people, rate, rng)).findings for rate in RATES]
     for kind, habits in HABITS.items():
         found = [sum(is_found(habit, findings) for habit in habits) for findings in results]
         lines.append(f"    {kind:<16}" + "".join(f"{f'{n}/{len(habits)}':>8}" for n in found))

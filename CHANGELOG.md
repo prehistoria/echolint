@@ -12,6 +12,7 @@ First version.
 - Ranks findings by how surprising the count is for the size of the set, and says why each one was reported.
 - Profiles for general text, marketing, product copy, support and legal text.
 - The legal profile looks for clauses that nearly match.
+- Names of things, such as "king size bed", are listed apart from habits under "Repeated, but probably fine".
 - Allow list, boilerplate, and settings for each column or folder.
 - Optional rules for habits common in AI-written copy, plus your own rules.
 - A baseline file and exit codes for CI.

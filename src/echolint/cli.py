@@ -122,7 +122,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         report = scan(_read(args), config)
         if args.write_baseline:
             write_baseline(report, args.write_baseline)
-            _write(f"Saved {len(report.findings)} findings to {args.write_baseline}\n")
+            _write(f"Saved {len(report.habits)} findings to {args.write_baseline}\n")
             return 0
     except (BaselineError, ConfigError, SourceError) as error:
         print(f"echolint: {error}", file=sys.stderr)
@@ -137,5 +137,5 @@ def main(argv: Sequence[str] | None = None) -> int:
         _write(as_guidance(report, top=args.top))
     else:
         _write(as_text(report, top=args.top, new=new) if report.sections else "Nothing to scan.\n")
-    failing = len(report.findings) if new is None else len(new)
+    failing = len(report.habits) if new is None else len(new)
     return 1 if args.ci and failing else 0

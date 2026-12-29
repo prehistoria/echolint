@@ -39,6 +39,8 @@ class Settings:
     """A whole sentence found in this share of the records is treated as boilerplate and set aside."""
     ignore_names: bool = True
     defined_terms: bool = False
+    subject_terms: bool = True
+    """List repeated names of things, such as "king size bed", apart from habits."""
     clause_similarity: float = 0.85
     allow: tuple[str, ...] = ()
     boilerplate: tuple[str, ...] = ()

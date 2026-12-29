@@ -20,7 +20,7 @@ class BaselineError(ValueError):
 
 
 def write_baseline(report: Report, path: Path) -> None:
-    findings = sorted(report.findings, key=lambda f: (f.section, f.kind, f.text))
+    findings = sorted(report.habits, key=lambda f: (f.section, f.kind, f.text))
     data = {
         "version": _VERSION,
         "findings": [
@@ -55,7 +55,7 @@ def read_baseline(path: Path) -> list[Mapping[str, Any]]:
 
 def new_findings(report: Report, known: list[Mapping[str, Any]]) -> list[Finding]:
     by_id = {entry["id"]: entry for entry in known}
-    return [f for f in report.findings if _is_new(f, by_id.get(f.fingerprint) or _related(f, known))]
+    return [f for f in report.habits if _is_new(f, by_id.get(f.fingerprint) or _related(f, known))]
 
 
 def _is_new(finding: Finding, entry: Mapping[str, Any] | None) -> bool:

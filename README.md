@@ -16,7 +16,7 @@ more. Please don't use it to accuse anyone.
 
 - Runs on your machine. It uses no AI, sends nothing anywhere, and has nothing else to install.
 - Never writes to your files or your database.
-- Knows that some repetition is wanted, and tells you what it set aside and why.
+- Knows that some repetition is fine, and lists what it left out and why.
 
 ## Install
 
@@ -64,7 +64,8 @@ description: 48 records, 1,007 words, profile product-copy
      HG-014: [Whether you're] drying glasses or wrapping a loaf, the waffle...
 
 3 findings.
-Set aside as wanted:
+
+Repeated, but probably fine:
   "Ships within two working days." in 48 records: the same sentence is in 100% of records, so it
     looks like boilerplate
 ```
@@ -93,10 +94,25 @@ Plenty of repetition is there on purpose. echolint handles that in five ways:
 
 1. **Profiles** set how much repetition is normal for a kind of text.
 2. **Boilerplate** is left out. A sentence found in half of all records (30% for product copy and support) is assumed to
-   be a footer or a notice. It's listed under "Set aside as wanted" so you can check.
+   be a footer or a notice. It's listed under "Repeated, but probably fine" so you can check.
 3. **An allow list** holds phrases that may repeat.
 4. **Columns and folders** can each have their own settings.
 5. **Names** of people, places and brands are ignored, going by their capital letters.
+6. **Things your texts are about**, such as "king size bed" or "off street parking", are told apart from ways of speaking,
+   such as "everything you need".
+
+The report ends with a list called "Repeated, but probably fine". It holds the things from point 6 and whatever was left
+out because of points 2 and 3, each with the reason. On a set of Airbnb listings it starts like this:
+
+```
+Repeated, but probably fine:
+  "fully/well equipped kitchen" in 301 records: names a thing
+  "free on street parking" in 127 records: names a thing
+```
+
+Nothing on that list fails a CI check or ends up in the guidance. Point 6 goes by the form of the phrase, so it can be
+wrong. I labeled 42 phrases from job ads and wine reviews by hand before seeing what echolint made of them: it set apart
+18 of the 22 that named a thing, and 1 of the 20 that were habits. Set `subject_terms = false` to turn it off.
 
 ```console
 $ echolint profiles
@@ -128,7 +144,8 @@ all text: 4 records, 336 words, profile legal
        days written notice.
 
 1 finding.
-Set aside as wanted:
+
+Repeated, but probably fine:
   "customer" in 4 records: a defined term
   "goods" in 4 records: a defined term
   "supplier" in 4 records: a defined term
@@ -194,7 +211,8 @@ description: 48 records, 1,007 words, profile product-copy
 ... and 2 more. Use --top 0 to see them all.
 
 3 findings.
-Set aside as wanted:
+
+Repeated, but probably fine:
   "Ships within two working days." in 48 records: the same sentence is in 100% of records, so it
     looks like boilerplate
 ```
@@ -222,7 +240,8 @@ $ echolint scan examples/shop.csv --field description --baseline known.json --ci
 description: 48 records, 1,007 words, profile general
 
 0 new findings, 3 already in the baseline.
-Set aside as wanted:
+
+Repeated, but probably fine:
   "Ships within two working days." in 48 records: the same sentence is in 100% of records, so it
     looks like boilerplate
 ```
@@ -279,9 +298,9 @@ To set those numbers I scanned text written by people and adjusted until what wa
 | Text | Size | Findings |
 | --- | --- | --- |
 | Answers to finance questions | 3,933 answers, 696,356 words | 1 |
-| Perl documentation | 68 documents, 322,457 words | 13 |
-| macOS manual pages | 104 documents, 143,503 words | 35 |
-| Homebrew package descriptions | 13,548 short records, 86,324 words | 28 |
+| Perl documentation | 68 documents, 322,457 words | 12 |
+| macOS manual pages | 104 documents, 143,503 words | 29 |
+| Homebrew package descriptions | 13,548 short records, 86,324 words | 23 |
 
 The findings there were things like "The following options are available" and "command line tool". Those texts aren't in
 this repository, but the tests include public domain prose that has to come back clean. Your text may need a different
@@ -296,9 +315,9 @@ same number of words.
 | Questions | Words a side | Findings, people | Findings, ChatGPT | Findings, people's words shuffled |
 | --- | --- | --- | --- | --- |
 | Reddit | 802,974 | 1 | 25 | 0 |
-| Finance | 690,771 | 1 | 206 | 0 |
-| Computer science | 156,054 | 3 | 41 | 0 |
-| Medicine | 102,466 | 115 | 141 | 0 |
+| Finance | 690,771 | 1 | 199 | 0 |
+| Computer science | 156,054 | 3 | 32 | 0 |
+| Medicine | 102,466 | 112 | 132 | 0 |
 | General knowledge | 37,270 | 1 | 3 | 0 |
 
 The medicine row shows why this can't tell you who wrote something. The doctors on that site paste the same lines into
@@ -328,8 +347,8 @@ On an M1 Pro laptop, 3,000 records (99,000 words) take about 0.6 seconds and 10,
 - The word lists are English. Other languages with spaces between words work, but with more noise. For German, set
   `ignore_names = false`, because every noun has a capital letter. Chinese, Japanese and Thai aren't supported.
 - It matches words, not meaning. Two lines that say the same thing in different words won't be matched.
-- It can't know what you meant. Subject words such as "cast iron pan" in a cookware shop will show up until you allow
-  them.
+- It can't know what you meant. A name for a thing can still show up as a habit, or the other way around, so read both
+  lists. Add what's fine to the allow list.
 - Very small sets don't say much. Below about 30 records, expect few findings.
 
 ## Other tools

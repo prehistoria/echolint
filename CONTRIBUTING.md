@@ -37,7 +37,8 @@ A scan goes through these modules in order:
 5. `checks/` holds one module for each kind of repetition. Each proposes candidates.
 6. `matcher.py` compares each candidate with its allowance, takes the most surprising first, and skips what an earlier
    finding already explains.
-7. `output.py` and `baseline.py` write the result.
+7. `subjects.py` tells names of things from ways of speaking.
+8. `output.py` and `baseline.py` write the result.
 
 To add a check, write a function that takes a `Matcher` and yields findings, and add it to `checks/__init__.py`. Its
 allowance should come with a test on text that repeats for a good reason.

@@ -30,19 +30,21 @@ def as_text(report: Report, *, top: int = 20, new: Collection[str] | None = None
             lines.append("")
         size = f"{_plural(section.records, 'record')}, {_plural(section.words, 'word')}"
         lines.append(f"{_title(section)}: {size}, profile {section.profile}")
-        findings = [f for f in section.findings if new is None or f.fingerprint in new]
+        habits = [f for f in section.findings if not f.is_subject]
+        findings = [f for f in habits if new is None or f.fingerprint in new]
         shown = findings if top <= 0 else findings[:top]
         for number, finding in enumerate(shown, 1):
             lines += ["", *_finding_lines(number, finding)]
         if len(findings) > len(shown):
             lines += ["", f"... and {len(findings) - len(shown)} more. Use --top 0 to see them all."]
-        lines += ["", _summary(section, findings, new is not None), *_set_aside_lines(section.set_aside)]
+        lines += ["", _summary(findings, len(habits) if new is not None else None)]
+        lines += _probably_fine_lines(section, limit=5 if top > 0 else None)
     return "\n".join(lines) + "\n"
 
 
-def _summary(section: Section, findings: list[Finding], compared: bool) -> str:
-    if compared:
-        known = len(section.findings) - len(findings)
+def _summary(findings: list[Finding], compared_with: int | None) -> str:
+    if compared_with is not None:
+        known = compared_with - len(findings)
         return f"{_plural(len(findings), 'new finding')}, {known} already in the baseline."
     return f"{_plural(len(findings), 'finding')}." if findings else "No unusual repetition found."
 
@@ -78,17 +80,27 @@ def quote(example: Example) -> str:
     )
 
 
-def _set_aside_lines(items: tuple[SetAside, ...], limit: int = 5) -> list[str]:
+def _probably_fine_lines(section: Section, limit: int | None) -> list[str]:
+    """What repeats without being reported as a habit, so that nothing is left out in silence."""
+    subjects = [SetAside(_spelled_out(f), f.records, "names a thing") for f in section.findings if f.is_subject]
+    subjects.sort(key=lambda item: -item.records)
+    items = [*subjects, *section.set_aside]
     if not items:
         return []
-    out = ["Set aside as wanted:"]
-    for item in items[:limit]:
+    out = ["", "Repeated, but probably fine:"]
+    shown = [*subjects[:limit], *section.set_aside[:limit]]
+    for item in shown:
         text = textwrap.shorten(item.text, 60, placeholder=" ...")
         line = f'"{text}" in {_plural(item.records, "record")}: {item.reason}'
         out += textwrap.wrap(line, _WIDTH, initial_indent="  ", subsequent_indent="    ", break_on_hyphens=False)
-    if len(items) > limit:
-        out.append(f"  ... and {len(items) - limit} more")
+    if len(items) > len(shown):
+        out.append(f"  ... and {len(items) - len(shown)} more. Use --top 0 to see them all.")
     return out
+
+
+def _spelled_out(finding: Finding) -> str:
+    """Show what filled an open slot: "king/queen size bed"."""
+    return finding.text.replace("*", "/".join(word for word, _ in finding.fillers[:3]))
 
 
 def as_json(report: Report, *, new: Collection[str] | None = None) -> str:
@@ -108,7 +120,7 @@ def as_json(report: Report, *, new: Collection[str] | None = None) -> str:
 
 def as_guidance(report: Report, *, top: int = 20) -> str:
     """Plain instructions built from the findings, to paste into a prompt or a style guide."""
-    findings = [f for f in report.findings if f.kind != Kind.CLAUSE]
+    findings = [f for f in report.habits if f.kind != Kind.CLAUSE]
     findings.sort(key=lambda f: -f.score)
     if top > 0:
         findings = findings[:top]

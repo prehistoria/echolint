@@ -9,6 +9,7 @@ from math import prod
 
 from ..findings import Finding, Kind
 from ..matcher import Candidate, Matcher, Pattern
+from ..subjects import SubjectTerms
 
 _PER_WORD = 0.5  # each word past three makes a chance repeat this much less likely
 _PHRASE_WEIGHT = 2.0  # see wordlists.py
@@ -25,11 +26,12 @@ _WHY_SWAPPED = f"One phrase with a word swapped. {_WHY}"
 
 def find_phrases(matcher: Matcher) -> Iterator[Finding]:
     """Both kinds compete, so "one quiet corner" is not reported again next to "one * corner"."""
+    subjects = SubjectTerms(matcher.corpus)
     for candidate in _join(matcher, matcher.choose(Kind.PHRASE, [*_exact(matcher), *_variations(matcher)])):
-        if None in candidate.pattern:
-            yield matcher.report_pattern(Kind.VARIATION, candidate, _WHY_SWAPPED)
-        else:
-            yield matcher.report_pattern(Kind.PHRASE, candidate, _WHY)
+        swapped = None in candidate.pattern
+        kind, why = (Kind.VARIATION, _WHY_SWAPPED) if swapped else (Kind.PHRASE, _WHY)
+        is_subject = matcher.settings.subject_terms and candidate.pattern in subjects
+        yield replace(matcher.report_pattern(kind, candidate, why), is_subject=is_subject)
 
 
 def _join(matcher: Matcher, chosen: Iterable[Candidate]) -> list[Candidate]:

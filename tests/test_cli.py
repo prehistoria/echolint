@@ -176,6 +176,15 @@ def test_nothing_to_scan(folder, capsys):
     assert "Nothing to scan" in capsys.readouterr().out
 
 
+def test_names_of_things_do_not_fail_ci(folder, capsys):
+    texts = varied(300)
+    for i in range(12):
+        texts[i * 9] = f"{texts[i * 9][:-1]} king size bed {texts[i * 9 + 1].lower()}"
+    write("a.csv", texts)
+    assert main(["scan", "a.csv", "--ci"]) == 0
+    assert '"king size bed" in 12 records: names a thing' in capsys.readouterr().out
+
+
 def test_profiles(capsys):
     assert main(["profiles"]) == 0
     assert "legal" in capsys.readouterr().out

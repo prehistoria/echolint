@@ -48,6 +48,8 @@ class Finding:
     """For variations: the words found in the open slot, most common first."""
     advice: str = ""
     """For rules: what is wrong and what to do about it."""
+    is_subject: bool = False
+    """The phrase probably names something the texts are about, such as "king size bed", so it is not a habit."""
 
     @property
     def share(self) -> float:
@@ -87,3 +89,8 @@ class Report:
     @property
     def findings(self) -> list[Finding]:
         return [f for section in self.sections for f in section.findings]
+
+    @property
+    def habits(self) -> list[Finding]:
+        """The findings without the ones that only name what the texts are about."""
+        return [f for f in self.findings if not f.is_subject]
