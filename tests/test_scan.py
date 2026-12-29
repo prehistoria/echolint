@@ -46,6 +46,34 @@ def test_one_phrase_with_a_swapped_word_is_reported_once():
     assert "sunday" in dict(found[0].fillers)
 
 
+def test_common_phrases_that_differ_by_one_word_are_reported_together():
+    texts = varied(200)
+    for i in range(24):
+        first = "situated" if i % 2 else "located"
+        texts[i * 7] = f"{texts[i * 7][:-1]} {first} in the heart {texts[i * 7 + 1].lower()}"
+    found = scan(records(texts)).findings
+    assert [(f.kind, f.text, f.count) for f in found] == [("variation", "* in the heart", 24)]
+    assert dict(found[0].fillers) == {"located": 12, "situated": 12}
+
+
+def test_phrases_that_share_only_joining_words_stay_apart():
+    texts = varied(200)
+    for i in range(24):
+        phrase = "copper of the harbor" if i % 2 else "velvet of the canyon"
+        texts[i * 7] = f"{texts[i * 7][:-1]} {phrase} {texts[i * 7 + 1].lower()}"
+    assert sorted(f.text for f in scan(records(texts)).findings) == ["copper of the harbor", "velvet of the canyon"]
+
+
+def test_a_sentence_that_is_also_a_phrase_is_reported_once():
+    line = "Copper harbors welcome patient sailors"
+    texts = varied(200)
+    for i in range(20):
+        before, after = texts[i * 7], texts[i * 7 + 1]
+        texts[i * 7] = f"{before} {line}. {after}" if i % 2 else f"{before[:-1]} {line.lower()} {after.lower()}"
+    found = [f for f in scan(records(texts)).findings if f.text == line.lower()]
+    assert [(f.kind, f.count) for f in found] == [("phrase", 20)]
+
+
 def test_openers():
     texts = varied(200)
     for i in range(0, 60, 5):

@@ -28,7 +28,7 @@ class Settings:
     checks: frozenset[str] = _EVERYDAY
     tolerance: float = 1.0
     """Multiplies every allowance. 2 means "twice as much repetition is normal here"."""
-    phrase_rate: float = 1.0
+    phrase_rate: float = 0.7
     """How often ordinary writing repeats one particular three-word phrase, per 10,000 words."""
     min_count: int = 4
     min_records: int = 3

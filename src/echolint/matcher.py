@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .corpus import Corpus, Spot
 from .findings import Finding, Kind
@@ -68,6 +68,11 @@ class Matcher:
         return 2 * sum(self._explained[position : position + length]) >= length
 
     def pick(self, kind: Kind, candidates: Iterable[Candidate], why: str) -> Iterator[Finding]:
+        for candidate in self.choose(kind, candidates):
+            yield self.report_pattern(kind, candidate, why)
+
+    def choose(self, kind: Kind, candidates: Iterable[Candidate]) -> Iterator[Candidate]:
+        """Take the most surprising candidates first, in their longest useful form, and leave out what they explain."""
         for candidate in sorted(candidates, key=lambda c: (-c.score, -len(c.pattern), c.positions[0])):
             length = len(candidate.pattern)
             left = [p for p in candidate.positions if not self._is_known(kind, p, length)]
@@ -76,11 +81,16 @@ class Matcher:
             pattern, positions = self._grow(candidate, to_left=kind != Kind.OPENER, to_right=kind != Kind.CLOSER)
             self.explain(candidate.positions, length)
             self.explain(positions, len(pattern))
-            spots = (self.corpus.spot(p, len(pattern)) for p in positions)
-            fillers = self._fillers(pattern, positions)
-            text = " ".join("*" if i is None else self.corpus.vocabulary[i] for i in pattern)
-            passages = self.corpus.passages_at(positions)
-            yield self.report(kind, text, passages, candidate.expected, why, spots, fillers=fillers)
+            yield replace(candidate, pattern=pattern, positions=positions)
+
+    def report_pattern(self, kind: Kind, candidate: Candidate, why: str) -> Finding:
+        pattern, positions = candidate.pattern, candidate.positions
+        text = " ".join("*" if i is None else self.corpus.vocabulary[i] for i in pattern)
+        spots = (self.corpus.spot(p, len(pattern)) for p in positions)
+        fillers = self._fillers(pattern, positions)
+        return self.report(
+            kind, text, self.corpus.passages_at(positions), candidate.expected, why, spots, fillers=fillers
+        )
 
     def _is_known(self, kind: Kind, position: int, length: int) -> bool:
         """An opener is known once its first word is, and a closer once its last word is."""

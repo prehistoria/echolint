@@ -42,6 +42,8 @@ A scan goes through these modules in order:
 To add a check, write a function that takes a `Matcher` and yields findings, and add it to `checks/__init__.py`. Its
 allowance should come with a test on text that repeats for a good reason.
 
+If you change a limit, run `benchmarks/hc3.py` before and after, and update the tables in the README.
+
 ## Ground rules
 
 - The core stays free of runtime dependencies, network calls and AI models.

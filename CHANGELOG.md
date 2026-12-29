@@ -15,4 +15,5 @@ First version.
 - Allow list, boilerplate, and settings for each column or folder.
 - Optional rules for habits common in AI-written copy, plus your own rules.
 - A baseline file and exit codes for CI.
+- Phrases that differ by one word are reported together.
 - Output as text, JSON, or guidance for a prompt or style guide.

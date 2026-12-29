@@ -8,9 +8,9 @@ from dataclasses import replace
 from math import prod
 
 from ..findings import Finding, Kind
-from ..matcher import Candidate, Matcher
+from ..matcher import Candidate, Matcher, Pattern
 
-_PER_WORD = 0.6  # each word past three makes a chance repeat this much less likely
+_PER_WORD = 0.5  # each word past three makes a chance repeat this much less likely
 _PHRASE_WEIGHT = 2.0  # see wordlists.py
 
 _VARIATION_LENGTHS = (3, 4, 5)
@@ -20,13 +20,48 @@ _FEWEST_FILLERS = 3
 _LARGEST_FILLER_SHARE = 0.7  # above this it is one exact phrase with a few exceptions
 
 _WHY = "In this much text, a phrase like this could be expected {amount}."
-_SWAPPED = "One phrase with a word swapped."
+_WHY_SWAPPED = f"One phrase with a word swapped. {_WHY}"
 
 
 def find_phrases(matcher: Matcher) -> Iterator[Finding]:
     """Both kinds compete, so "one quiet corner" is not reported again next to "one * corner"."""
-    for finding in matcher.pick(Kind.PHRASE, [*_exact(matcher), *_variations(matcher)], _WHY):
-        yield replace(finding, kind=Kind.VARIATION, why=f"{_SWAPPED} {finding.why}") if finding.fillers else finding
+    for candidate in _join(matcher, matcher.choose(Kind.PHRASE, [*_exact(matcher), *_variations(matcher)])):
+        if None in candidate.pattern:
+            yield matcher.report_pattern(Kind.VARIATION, candidate, _WHY_SWAPPED)
+        else:
+            yield matcher.report_pattern(Kind.PHRASE, candidate, _WHY)
+
+
+def _join(matcher: Matcher, chosen: Iterable[Candidate]) -> list[Candidate]:
+    """Report "located in the heart" and "situated in the heart" once, as "* in the heart".
+
+    Every phrase here is common enough to report by itself, so the open slot may be at either end and two fillers are
+    enough.
+    """
+    out: list[Candidate] = []
+    for candidate in chosen:
+        for index, earlier in enumerate(out):
+            slot = _swapped_word(matcher, earlier.pattern, candidate.pattern)
+            if slot is not None:
+                pattern = (*earlier.pattern[:slot], None, *earlier.pattern[slot + 1 :])
+                positions = sorted({*earlier.positions, *candidate.positions})
+                expected = earlier.expected + candidate.expected
+                out[index] = replace(earlier, pattern=pattern, positions=positions, expected=expected)
+                break
+        else:
+            out.append(candidate)
+    return out
+
+
+def _swapped_word(matcher: Matcher, earlier: Pattern, later: Pattern) -> int | None:
+    """The one place where two phrases differ, if what is left still means something."""
+    if len(earlier) != len(later) or None in later:
+        return None
+    differing = [index for index, (a, b) in enumerate(zip(earlier, later, strict=True)) if a != b]
+    if len(differing) != 1 or (None in earlier and earlier[differing[0]] is not None):
+        return None
+    shared = (word for index, word in enumerate(later) if index != differing[0] and word is not None)
+    return differing[0] if sum(matcher.corpus.weights[word] for word in shared) >= 1 else None
 
 
 def _expected(matcher: Matcher, ids: Iterable[int], length: int, rate: float = 1.0) -> float:

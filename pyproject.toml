@@ -53,7 +53,7 @@ addopts = "-q"
 
 [tool.mypy]
 strict = true
-files = ["src"]
+files = ["src", "benchmarks"]
 
 [[tool.mypy.overrides]]
 module = "psycopg.*"

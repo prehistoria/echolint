@@ -40,21 +40,21 @@ The [examples](examples) folder has 48 made-up product descriptions. From a copy
 $ echolint scan examples/shop.csv --field description --profile product-copy
 description: 48 records, 1,007 words, profile product-copy
 
-  1. CLOSER  "with no fuss at all"
-     5 records (10%), score 7
-     Why: 10% of passages end this way. In a set this size that could be expected less than once.
-     HG-006: ...long spout reaches the back of a deep shelf, [with no fuss at all].
-     HG-013: ...adjusts from fine to coarse with one turn, [with no fuss at all].
-     HG-023: The lid doubles as a tray, [with no fuss at all].
-
-  2. VARIATIONS  "slow * morning"
-     7 records (15%), score 7
+  1. VARIATIONS  "slow * morning"
+     7 records (15%), score 8
      Why: One phrase with a word swapped. In this much text, a phrase like this could be expected
      less than once.
      Words used: sunday (1), winter (1), weekend (1), spring (1), saturday (1), holiday (1)
      HG-001: Made for a [slow Sunday morning] at home.
      HG-005: A good pick for a [slow winter morning] with the radio on.
      HG-010: It suits a [slow weekend morning] and two large cups.
+
+  2. CLOSER  "with no fuss at all"
+     5 records (10%), score 7
+     Why: 10% of passages end this way. In a set this size that could be expected less than once.
+     HG-006: ...long spout reaches the back of a deep shelf, [with no fuss at all].
+     HG-013: ...adjusts from fine to coarse with one turn, [with no fuss at all].
+     HG-023: The lid doubles as a tray, [with no fuss at all].
 
   3. OPENER  "whether you're"
      7 records (15%), score 3
@@ -182,12 +182,14 @@ Wrote 48 products to shop.db
 $ echolint scan --sqlite shop.db --query "SELECT sku, description FROM products" --profile product-copy --top 1
 description: 48 records, 1,007 words, profile product-copy
 
-  1. CLOSER  "with no fuss at all"
-     5 records (10%), score 7
-     Why: 10% of passages end this way. In a set this size that could be expected less than once.
-     HG-006: ...long spout reaches the back of a deep shelf, [with no fuss at all].
-     HG-013: ...adjusts from fine to coarse with one turn, [with no fuss at all].
-     HG-023: The lid doubles as a tray, [with no fuss at all].
+  1. VARIATIONS  "slow * morning"
+     7 records (15%), score 8
+     Why: One phrase with a word swapped. In this much text, a phrase like this could be expected
+     less than once.
+     Words used: sunday (1), winter (1), weekend (1), spring (1), saturday (1), holiday (1)
+     HG-001: Made for a [slow Sunday morning] at home.
+     HG-005: A good pick for a [slow winter morning] with the radio on.
+     HG-010: It suits a [slow weekend morning] and two large cups.
 
 ... and 2 more. Use --top 0 to see them all.
 
@@ -248,10 +250,9 @@ Ways of ending that are used too often. Stop after the last fact:
 
 ## Habits common in AI-written copy
 
-`--rules ai-habits` turns on a small set of rules: tacked-on closers (", with no fuss at all"), four or more nouns in a
-row, "X rather than Y" contrasts, hype words, "Whether you're..." openers and scene-setting openers. They're off by
-default. Each is reported only when it's in more than 1% to 3% of passages, because people write this way too. The noun
-rule goes by word endings, so expect it to be wrong sometimes.
+`--rules ai-habits` turns on a small set of rules: tacked-on closers (", with no fuss at all"), "not just X but Y"
+contrasts, hype words, "Whether you're..." openers and scene-setting openers. They're off by default. Each is reported
+only when it's in more than 1% to 3% of passages, because people write this way too.
 
 ## From Python
 
@@ -268,21 +269,57 @@ for finding in report.findings:
 
 ## How the limits were chosen
 
-For each finding, echolint works out how often ordinary writing of the same size might repeat something like it, then how
-unlikely the real count is. The first number is a judgment, not a law. For example, one particular three-word phrase is
-allowed about once per 10,000 words, and longer phrases less.
+For each finding, echolint works out how often ordinary writing of the same size might repeat something like it, then
+how unlikely the real count is. The first number is a judgment, not a law. For example, one particular three-word phrase
+is allowed about 0.7 times per 10,000 words, and each further word halves that. A finding needs at least twice its
+allowance.
 
 To set those numbers I scanned text written by people and adjusted until what was left was real repetition:
 
 | Text | Size | Findings |
 | --- | --- | --- |
-| Perl documentation | 68 documents, 322,457 words | 8 |
-| macOS manual pages | 104 documents, 143,503 words | 13 |
-| Homebrew package descriptions | 13,548 short records, 86,324 words | 16 |
+| Answers to finance questions | 3,933 answers, 696,356 words | 1 |
+| Perl documentation | 68 documents, 322,457 words | 13 |
+| macOS manual pages | 104 documents, 143,503 words | 35 |
+| Homebrew package descriptions | 13,548 short records, 86,324 words | 28 |
 
 The findings there were things like "The following options are available" and "command line tool". Those texts aren't in
 this repository, but the tests include public domain prose that has to come back clean. Your text may need a different
 `tolerance`.
+
+### Does it work?
+
+I tested it on [HC3](https://huggingface.co/datasets/Hello-SimpleAI/HC3), a public set of questions answered by people and
+by ChatGPT. The limits weren't adjusted on the Reddit questions, so that row is the fairest test. Each row compares the
+same number of words.
+
+| Questions | Words a side | Findings, people | Findings, ChatGPT | Findings, people's words shuffled |
+| --- | --- | --- | --- | --- |
+| Reddit | 802,974 | 1 | 25 | 0 |
+| Finance | 690,771 | 1 | 206 | 0 |
+| Computer science | 156,054 | 3 | 41 | 0 |
+| Medicine | 102,466 | 115 | 141 | 0 |
+| General knowledge | 37,270 | 1 | 3 | 0 |
+
+The medicine row shows why this can't tell you who wrote something. The doctors on that site paste the same lines into
+their answers ("Let me know if I can assist you further"), and echolint reports them.
+
+I also hid made-up habits in the Reddit answers to see how many it finds, four of each kind:
+
+| Share of answers that hold it | 0.5% | 1% | 2% | 5% |
+| --- | --- | --- | --- | --- |
+| Phrase, 3 words | 0 | 0 | 2 | 4 |
+| Phrase, 5 words | 4 | 4 | 4 | 4 |
+| Phrase with a word swapped | 1 | 1 | 4 | 4 |
+| Opener | 0 | 3 | 4 | 4 |
+| Closer | 0 | 4 | 4 | 4 |
+| Whole sentence | 4 | 4 | 4 | 4 |
+
+So a habit in 5% of your records will be found, and a short phrase in 1% of long records may not be. Phrases are measured
+against the number of words, so the longer your records are, the more of them have to share one.
+[benchmarks/hc3.py](benchmarks/hc3.py) reproduces both tables.
+
+### Speed
 
 On an M1 Pro laptop, 3,000 records (99,000 words) take about 0.6 seconds and 10,000 records (330,000 words) about 2.5.
 

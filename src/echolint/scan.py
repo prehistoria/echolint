@@ -9,7 +9,7 @@ from .checks import REPETITION_CHECKS
 from .checks.clauses import find_near_matches
 from .checks.habits import find_habits
 from .config import Config
-from .findings import Finding, Report, Section
+from .findings import Finding, Kind, Report, Section
 from .matcher import Matcher
 from .records import Record
 from .settings import Settings
@@ -41,6 +41,8 @@ def _scan_group(name: str, settings: Settings, records: Sequence[Record]) -> Sec
     findings: list[Finding] = []
     for check in (*chosen, find_habits):
         findings += check(matcher)
+    phrases = {finding.text for finding in findings if finding.kind == Kind.PHRASE}
+    findings = [f for f in findings if f.kind != Kind.SENTENCE or f.text not in phrases]  # the phrase counts them all
     if compares_clauses:
         # The odd one out is compared with the usual wording, which the other checks leave out when it is widely shared.
         whole = prepare(records, settings, keep_shared=True) if chosen else prepared

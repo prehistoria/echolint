@@ -18,8 +18,8 @@ def matches(name, text):
     [
         ("tacked-on closer", "The rack folds flat, with no tools to find.", ["with no tools to find"]),
         ("tacked-on closer", "The rack folds flat, making every morning easier.", ["making every morning easier"]),
-        ("stacked nouns", "Try the river market noodle stall crowd.", ["river market noodle stall crowd"]),
-        ("contrast", "It is a tool rather than a toy.", ["rather than"]),
+        ("hype words", "A must-have for camping.", ["must-have"]),
+        ("contrast", "It is not just a tool but a toy.", ["not just a tool but"]),
         ("contrast", "This isn't just a lamp, it's a mood.", ["isn't just a lamp, it's"]),
         ("hype words", "A seamless way to pack.", ["seamless"]),
         ("whether-you're opener", "Whether you're new or not, start here.", ["Whether you're"]),
@@ -35,7 +35,9 @@ def test_habits_are_found(name, text, expected):
     [
         ("tacked-on closer", "It ships flat, with no screws over 4 mm."),
         ("tacked-on closer", "She left early, and Tom locked up."),
-        ("stacked nouns", "The market by the river sells noodles."),
+        ("hype words", "You must have an account, and elevated blood pressure is common."),
+        ("contrast", "Pay monthly rather than yearly."),
+        ("tacked-on closer", "It is sold as a powder, and it is often used in cleaning products."),
         ("contrast", "It is not raining."),
         ("whether-you're opener", "Ask whether you're on the list."),
     ],
@@ -54,7 +56,7 @@ def test_rules_are_off_unless_chosen():
 
 def test_a_rare_habit_is_under_the_limit():
     texts = varied(400)
-    texts[0] = texts[1] = texts[2] = "Pick wool rather than cotton."
+    texts[0] = texts[1] = texts[2] = "Pick not just wool but cotton."
     assert "contrast" not in {f.text for f in scan(records(texts), Settings(rules=("ai-habits",))).findings}
 
 
