@@ -1,0 +1,314 @@
+# echolint
+
+Find wording that repeats across a whole set of texts when nobody meant it to.
+
+Say you have 3,000 product descriptions. Two hundred of them mention "a slow Sunday morning". Each one reads fine on its
+own, so nobody notices until a customer does. echolint reads the whole set at once (a database column, a folder, a CSV
+or JSONL export) and lists the phrases, openers, closers and sentence patterns that turn up far more than they should.
+
+It was made with AI-generated copy in mind, because a model asked for the same thing a thousand times falls into habits.
+It works just as well on text written by people.
+
+**It can't tell whether text was written by AI, and it doesn't try to.** A finding means "this repeats a lot", nothing
+more. Please don't use it to accuse anyone.
+
+- Runs on your machine. No AI, no network, and nothing else to install.
+- Never writes to your files or your database.
+- Knows that some repetition is wanted, and tells you what it set aside and why.
+
+## Install
+
+You need Python 3.11 or newer. echolint isn't on PyPI yet, so install it from a copy of this repository:
+
+```
+pip install .
+pip install ".[postgres]"   # if you want to read from Postgres
+```
+
+## Try it
+
+The [examples](examples) folder has 48 made-up product descriptions.
+
+```console
+$ echolint scan examples/shop.csv --field description --profile product-copy
+description: 48 records, 1,007 words, profile product-copy
+
+  1. CLOSER  "with no fuss at all"
+     5 records (10%), score 7
+     Why: 10% of passages end this way. In a set this size that could be expected less than once.
+     HG-006: ...long spout reaches the back of a deep shelf, [with no fuss at all].
+     HG-013: ...adjusts from fine to coarse with one turn, [with no fuss at all].
+     HG-023: The lid doubles as a tray, [with no fuss at all].
+
+  2. VARIATIONS  "slow * morning"
+     7 records (15%), score 7
+     Why: One phrase with a word swapped. In this much text it could be expected less than once.
+     Words used: sunday (1), winter (1), weekend (1), spring (1), saturday (1), holiday (1)
+     HG-001: Made for a [slow Sunday morning] at home.
+     HG-005: A good pick for a [slow winter morning] with the radio on.
+     HG-010: It suits a [slow weekend morning] and two large cups.
+
+  3. OPENER  "whether you're"
+     7 records (15%), score 3
+     Why: 15% of passages start this way. In a set this size that could be expected about once.
+     HG-003: [Whether you're] baking bread or cleaning fish, the deep pocket...
+     HG-008: [Whether you're] reaching a top cupboard or changing a bulb, it...
+     HG-014: [Whether you're] drying glasses or wrapping a loaf, the waffle...
+
+3 findings.
+Set aside as wanted:
+  "Ships within two working days." in 48 records: the same sentence is in 100% of records, so it
+    looks like boilerplate
+```
+
+Findings are sorted by score, which says how surprising the count is for a set this size. A score of 3 is about a one in
+a thousand chance if the text were ordinary, and 6 is about one in a million. Use it to decide what to read first.
+
+## What it looks for
+
+| Label | What it means |
+| --- | --- |
+| SENTENCE | The same whole sentence, word for word |
+| OPENER | Many passages start the same way |
+| CLOSER | Many passages end the same way |
+| PHRASE | The same three or more words, anywhere |
+| VARIATIONS | A phrase with one word swapped: "slow winter morning", "slow spring morning" |
+| SHAPE | Sentences built the same way around different words: "come for the …, stay for the …" |
+| NEAR MATCH | Clauses that are almost the same but not quite (legal profile) |
+| RULE | A writing habit from a rule pack, or one of your own rules |
+
+A passage is a paragraph, a list item, or a whole short record. Each habit is reported once, in its longest useful form.
+
+## Wanted and unwanted repetition
+
+Plenty of repetition is there on purpose. echolint handles that in five ways:
+
+1. **Profiles** set how much repetition is normal for a kind of text.
+2. **Boilerplate** is left out. A sentence found in half of all records (30% for product copy and support) is assumed to
+   be a footer or a notice. It's listed under "Set aside as wanted" so you can check.
+3. **An allow list** holds phrases that may repeat.
+4. **Columns and folders** can each have their own settings.
+5. **Names** of people, places and brands are ignored, going by their capital letters.
+
+```console
+$ echolint profiles
+general       Any prose. The default.
+marketing     Landing pages, emails and ads. Same limits as general, with sign-up and legal lines allowed.
+product-copy  Many short descriptions of similar things. Allows a bit more repetition, plus care and shipping lines.
+support       Help articles and replies. Steps and courtesies repeat on purpose, so the limits are looser.
+legal         Contracts and policies. Repeated wording is expected, so it looks for clauses that nearly match instead.
+```
+
+To skip part of a Markdown or text file, put `<!-- echolint: off -->` before it and `<!-- echolint: on -->` after it.
+
+### Legal text
+
+Contracts repeat themselves on purpose, so the legal profile doesn't report repeated wording at all. It looks for the
+opposite problem: a clause that matches the others except for one detail.
+
+```console
+$ echolint scan examples/contracts --profile legal
+all text: 4 records, 336 words, profile legal
+
+  1. NEAR MATCH  "either party may end this agreement by giving the other party at least sixty 60 days ..."
+     1 record (25%), score 12
+     Why: 89% the same as wording used 3 times elsewhere: "thirty (30)" became "sixty (60)". Check
+     that the difference is meant.
+     calder.md:9: ...agreement by giving the other party at least [thirty (30)] days written notice.
+     whitby.md:9: ...agreement by giving the other party at least [sixty (60)] days written notice.
+
+1 finding.
+Set aside as wanted:
+  "customer" in 4 records: a defined term
+  "goods" in 4 records: a defined term
+  "supplier" in 4 records: a defined term
+```
+
+Defined terms, such as "Supplier" above, are picked up from the text. If two clauses differ only in who is named, that's
+not reported. That also means it won't notice a change of country in a governing law clause.
+
+## Settings
+
+Put an `echolint.toml` next to your text, or a `[tool.echolint]` section in `pyproject.toml`.
+
+```toml
+profile = "product-copy"
+
+# Phrases that may repeat. * stands for any one word.
+allow = ["holds * standard jars", "two working days"]
+
+# Whole sentences to leave out. Start with re: for a pattern.
+boilerplate = ["Ships within two working days.", "re:^Batch no\\. \\d+"]
+
+# Give a column its own settings. Columns are always counted apart.
+[fields.care_notes]
+profile = "support"
+
+# Give a folder its own settings. Paths are relative to the folder you scan.
+[paths."contracts/*"]
+profile = "legal"
+
+# Your own rule. It is reported once it is in more than max_share of the passages.
+[[custom_rules]]
+name = "no guarantees"
+pattern = "\\bguaranteed?\\b"
+why = "We don't promise results."
+max_share = 0.0
+```
+
+Other settings, with the general profile's values: `tolerance = 1.0` (2 allows twice as much repetition), `min_count = 4`,
+`min_records = 3`, `min_score = 3.0`, `min_words = 3` (2 also reports two-word phrases, which is noisier) and `checks`,
+a list of any of `sentences`, `openers`, `closers`, `phrases`, `shapes` and `clauses`.
+
+## Databases
+
+You write the query. The first column named `id`, `sku`, `slug`, `key`, `uuid` or `name` is used to label each record,
+or choose one with `--id`. Every text column is scanned.
+
+```console
+$ python examples/make_db.py shop.db
+Wrote 48 products to shop.db
+
+$ echolint scan --sqlite shop.db --query "SELECT sku, description FROM products" --profile product-copy --top 1
+description: 48 records, 1,007 words, profile product-copy
+
+  1. CLOSER  "with no fuss at all"
+     5 records (10%), score 7
+     Why: 10% of passages end this way. In a set this size that could be expected less than once.
+     HG-006: ...long spout reaches the back of a deep shelf, [with no fuss at all].
+     HG-013: ...adjusts from fine to coarse with one turn, [with no fuss at all].
+     HG-023: The lid doubles as a tray, [with no fuss at all].
+
+... and 2 more. Use --top 0 to see them all.
+
+3 findings.
+Set aside as wanted:
+  "Ships within two working days." in 48 records: the same sentence is in 100% of records, so it
+    looks like boilerplate
+```
+
+For Postgres, put the address in an environment variable and give echolint the variable's name, not the address itself.
+That way you never have to type a password into a command, and echolint never prints it.
+
+```
+echolint scan --postgres-env DATABASE_URL --query "SELECT id, body FROM posts"
+```
+
+Only a single `SELECT` is accepted. SQLite files are opened read-only, and Postgres queries run in a read-only
+transaction that is always rolled back. A database account with read-only access is still the safest choice. If a SQLite
+database uses write-ahead logging, SQLite itself may leave its empty `-wal` and `-shm` helper files next to it.
+
+## Checking in CI
+
+Save what's there today, then fail only when something new shows up or a known habit grows by a quarter.
+
+```console
+$ echolint scan examples/shop.csv --field description --write-baseline known.json
+Saved 3 findings to known.json
+
+$ echolint scan examples/shop.csv --field description --baseline known.json --ci
+description: 48 records, 1,007 words, profile general
+
+0 new findings, 3 already in the baseline.
+Set aside as wanted:
+  "Ships within two working days." in 48 records: the same sentence is in 100% of records, so it
+    looks like boilerplate
+```
+
+Commit the baseline file. It holds the repeated wording and its counts, but no record ids. Exit codes are 0 for fine,
+1 for repetition found with `--ci`, and 2 for a problem with the input or settings.
+
+## Turning findings into guidance
+
+`--format guidance` writes the findings as instructions you can paste into a prompt or a style guide.
+
+```console
+$ echolint scan examples/shop.csv --field description --format guidance
+Wording that is already used too often. Do not use it, and do not swap one word to get around it:
+- "slow * morning", where * has been "sunday", "winter", "weekend", "spring" and others
+
+Ways of starting that are used too often. Start with something specific to the subject:
+- "whether you're" (in 15% of records)
+
+Ways of ending that are used too often. Stop after the last fact:
+- "with no fuss at all" (in 10% of records)
+```
+
+`--format json` gives you everything for your own scripts.
+
+## Habits common in AI-written copy
+
+`--rules ai-habits` turns on a small set of rules: tacked-on closers (", with no fuss at all"), four or more nouns in a
+row, "X rather than Y" contrasts, hype words, "Whether you're..." openers and scene-setting openers. They're off by
+default. Each is reported only when it's in more than 1% to 3% of passages, because people write this way too. The noun
+rule goes by word endings, so expect it to be wrong sometimes.
+
+## From Python
+
+```python
+from echolint import Record, scan, settings_for
+
+report = scan(
+    (Record(id=str(n), text=text) for n, text in enumerate(texts)),
+    settings_for("product-copy"),
+)
+for finding in report.findings:
+    print(finding.kind, finding.text, finding.records, finding.why)
+```
+
+## How the limits were chosen
+
+For each finding, echolint works out how often ordinary writing of the same size might repeat something like it, then how
+unlikely the real count is. The first number is a judgment, not a law. For example, one particular three-word phrase is
+allowed about once per 10,000 words, and longer phrases less.
+
+To set those numbers I scanned text written by people and adjusted until what was left was real repetition:
+
+| Text | Size | Findings |
+| --- | --- | --- |
+| Perl documentation | 68 documents, 322,534 words | 8 |
+| macOS manual pages | 104 documents, 141,900 words | 15 |
+| Homebrew package descriptions | 13,548 short records, 86,324 words | 16 |
+
+The findings there were things like "The following options are available" and "command line tool". Those texts aren't in
+this repository, but the tests include public domain prose that has to come back clean. Your text may need a different
+`tolerance`.
+
+On an M1 Pro laptop, 3,000 records (99,000 words) take about 0.6 seconds and 10,000 records (330,000 words) about 2.5.
+
+## Limits
+
+- The word lists are English. Other languages with spaces between words work, but with more noise. For German, set
+  `ignore_names = false`, because every noun has a capital letter. Chinese, Japanese and Thai aren't supported.
+- It matches words, not meaning. Two lines that say the same thing in different words won't be matched.
+- It can't know what you meant. Subject words such as "cast iron pan" in a cookware shop will show up until you allow
+  them.
+- Very small sets don't say much. Below about 30 records, expect few findings.
+
+## Other tools
+
+- [Vale](https://vale.sh) and [proselint](https://github.com/amperser/proselint) check each document against style rules.
+- [unslopify](https://pypi.org/project/unslopify/), [defluff](https://github.com/ahmedak/defluff) and
+  [unsloppify](https://github.com/petems/unsloppify) look for AI writing patterns in each document. unslopify can also
+  remember finished documents and flag exact eight-word phrases that come back.
+- [text-dedup](https://github.com/ChenghaoMou/text-dedup) and [datasketch](https://github.com/ekzhu/datasketch) find
+  records that are near copies of each other.
+- [AntConc](https://www.laurenceanthony.net/software/antconc/) is a desktop app for studying a body of text by hand.
+- [diversity](https://github.com/cshaib/diversity) and [slop-forensics](https://github.com/sam-paech/slop-forensics)
+  measure repetition in model output for research.
+
+Use those for those jobs. echolint is for the case where every text passes on its own and the set doesn't.
+
+## Working on it
+
+```
+pip install -e ".[postgres]" pytest mypy ruff
+pytest
+```
+
+The tests run every `console` block in this file and compare the output. After a change on purpose, run
+`python tests/test_readme.py` to write the new output into the README. What's next is in [ROADMAP.md](ROADMAP.md).
+
+## License
+
+[MIT](LICENSE)

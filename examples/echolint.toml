@@ -1,0 +1,24 @@
+# Settings for the examples in the README. Try: echolint scan examples --config examples/echolint.toml
+
+profile = "product-copy"
+
+# Phrases that may repeat. * stands for any one word.
+allow = ["holds * standard jars", "two working days"]
+
+# Whole sentences to leave out. Start with re: for a pattern.
+boilerplate = ["Ships within two working days.", "re:^Batch no\\. \\d+"]
+
+# Give a column its own settings. Columns are always counted apart.
+[fields.care_notes]
+profile = "support"
+
+# Give a folder its own settings. Paths are relative to the folder you scan.
+[paths."contracts/*"]
+profile = "legal"
+
+# Your own rule. It is reported once it is in more than max_share of the passages.
+[[custom_rules]]
+name = "no guarantees"
+pattern = "\\bguaranteed?\\b"
+why = "We don't promise results."
+max_share = 0.0

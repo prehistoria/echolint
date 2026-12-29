@@ -1,0 +1,155 @@
+"""Write a report as text, JSON or guidance for a prompt or style guide."""
+
+from __future__ import annotations
+
+import json
+import textwrap
+from collections.abc import Collection
+from dataclasses import asdict
+
+from .findings import KIND_LABELS, Example, Finding, Report, Section, SetAside
+
+_WIDTH = 100
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count:,} {word}{'' if count == 1 else 's'}"
+
+
+def _percent(share: float) -> str:
+    if share >= 0.1:
+        return f"{share:.0%}"
+    return f"{share:.1%}" if share >= 0.001 else "under 0.1%"
+
+
+def _title(section: Section) -> str:
+    return section.name or "all text"
+
+
+def as_text(report: Report, *, top: int = 20, new: Collection[str] | None = None) -> str:
+    """The report for a terminal. ``new`` holds the fingerprints that are not in the baseline, when there is one."""
+    lines: list[str] = []
+    for section in report.sections:
+        if lines:
+            lines.append("")
+        size = f"{_plural(section.records, 'record')}, {_plural(section.words, 'word')}"
+        lines.append(f"{_title(section)}: {size}, profile {section.profile}")
+        findings = [f for f in section.findings if new is None or f.fingerprint in new]
+        shown = findings if top <= 0 else findings[:top]
+        for number, finding in enumerate(shown, 1):
+            lines += ["", *_finding_lines(number, finding)]
+        if len(findings) > len(shown):
+            lines += ["", f"... and {len(findings) - len(shown)} more. Use --top 0 to see them all."]
+        lines += ["", _summary(section, findings, new is not None), *_set_aside_lines(section.set_aside)]
+    return "\n".join(lines) + "\n"
+
+
+def _summary(section: Section, findings: list[Finding], compared: bool) -> str:
+    if compared:
+        known = len(section.findings) - len(findings)
+        return f"{_plural(len(findings), 'new finding')}, {known} already in the baseline."
+    return f"{_plural(len(findings), 'finding')}." if findings else "No unusual repetition found."
+
+
+def _finding_lines(number: int, finding: Finding) -> list[str]:
+    label = KIND_LABELS[finding.kind]
+    text = finding.text if finding.kind in {"rule", "shape"} else f'"{finding.text}"'
+    text = textwrap.shorten(text, 90, placeholder=' ..."')
+    spread = f"{_plural(finding.records, 'record')} ({_percent(finding.share)})"
+    if finding.count > finding.records:
+        spread = f"{finding.count:,} times in {spread}"
+    out = [f"{number:>3}. {label}  {text}", f"     {spread}, score {finding.score:.0f}"]
+    out += _wrap(f"Why: {finding.why}")
+    if finding.kind == "variation":
+        out += _wrap("Words used: " + ", ".join(f"{word} ({count})" for word, count in finding.fillers))
+    for example in finding.examples:
+        out += _wrap(f"{example.record_id}: {quote(example)}", hanging=2)
+    return out
+
+
+def _wrap(text: str, hanging: int = 0) -> list[str]:
+    indent = " " * 5
+    return textwrap.wrap(
+        text, _WIDTH, initial_indent=indent, subsequent_indent=indent + " " * hanging, break_on_hyphens=False
+    )
+
+
+def quote(example: Example) -> str:
+    return (
+        f"{example.before}[{example.match}]{example.after}"
+        if example.match
+        else f"{example.before}[missing] {example.after}"
+    )
+
+
+def _set_aside_lines(items: tuple[SetAside, ...], limit: int = 5) -> list[str]:
+    if not items:
+        return []
+    out = ["Set aside as wanted:"]
+    for item in items[:limit]:
+        text = textwrap.shorten(item.text, 60, placeholder=" ...")
+        line = f'"{text}" in {_plural(item.records, "record")}: {item.reason}'
+        out += textwrap.wrap(line, _WIDTH, initial_indent="  ", subsequent_indent="    ", break_on_hyphens=False)
+    if len(items) > limit:
+        out.append(f"  ... and {len(items) - limit} more")
+    return out
+
+
+def as_json(report: Report, *, new: Collection[str] | None = None) -> str:
+    sections = []
+    for section in report.sections:
+        data = asdict(section)
+        for finding, item in zip(section.findings, data["findings"], strict=True):
+            item["id"] = finding.fingerprint
+            item["share"] = round(finding.share, 4)
+            item["score"] = round(finding.score, 2)
+            item["expected"] = round(finding.expected, 3)
+            if new is not None:
+                item["new"] = finding.fingerprint in new
+        sections.append(data)
+    return json.dumps({"version": 1, "sections": sections}, indent=2, ensure_ascii=False) + "\n"
+
+
+def as_guidance(report: Report, *, top: int = 20) -> str:
+    """Plain instructions built from the findings, to paste into a prompt or a style guide."""
+    findings = [f for f in report.findings if f.kind != "clause"]
+    findings.sort(key=lambda f: -f.score)
+    if top > 0:
+        findings = findings[:top]
+    if not findings:
+        return "No unusual repetition found, so there is nothing to add.\n"
+    groups = (
+        (
+            "Wording that is already used too often. Do not use it, and do not swap one word to get around it:",
+            ("sentence", "phrase", "variation"),
+            _wording,
+        ),
+        ("Ways of starting that are used too often. Start with something specific to the subject:", ("opener",), _edge),
+        ("Ways of ending that are used too often. Stop after the last fact:", ("closer",), _edge),
+        ("Sentence patterns that are used too often. Build the sentence another way:", ("shape",), _edge),
+        ("Habits to avoid:", ("rule",), _rule),
+    )
+    blocks = []
+    for heading, kinds, write in groups:
+        lines = list(dict.fromkeys(f"- {write(f)}" for f in findings if f.kind in kinds))
+        if lines:
+            blocks.append("\n".join([heading, *lines]))
+    return "\n\n".join(blocks) + "\n"
+
+
+def _wording(finding: Finding) -> str:
+    if finding.kind != "variation":
+        return f'"{finding.text}"'
+    seen = ", ".join(f'"{word}"' for word, _ in finding.fillers[:4])
+    return f'"{finding.text}", where * has been {seen} and others'
+
+
+def _edge(finding: Finding) -> str:
+    text = finding.text if finding.kind == "shape" else f'"{finding.text}"'
+    return f"{text} (in {_percent(finding.share)} of records)"
+
+
+def _rule(finding: Finding) -> str:
+    advice = finding.why.split(" Found in ")[0]
+    example = f' Example: "{finding.examples[0].match.strip()}"' if finding.examples else ""
+    return f"{finding.text}: {advice}{example}"
